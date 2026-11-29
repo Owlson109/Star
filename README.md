@@ -8,6 +8,8 @@ A static astronomy and Hong Kong weather site, deployed from `main` with GitHub 
 
 - `index.html`: page structure.
 - `assets/styles.<hash>.css`: responsive presentation.
+- `assets/liquid-glass.<hash>.css`: shared glass surfaces, optical rims and responsive transparency.
+- `assets/starfield.<hash>.svg`: static decorative star field.
 - `assets/app.<hash>.js`: navigation, weather, WebGL/Canvas rendering and image loading.
 - `assets/catalog.<hash>.js`: astronomy catalogue and image URL map.
 - `assets/weather-ui.<hash>.js`: original animated weather and warning symbols, matched to HKO codes.
@@ -16,6 +18,10 @@ A static astronomy and Hong Kong weather site, deployed from `main` with GitHub 
 Files use content hashes so updated resources get new URLs. When editing a CSS/JS file, recalculate its hash, rename it, and update its reference in `index.html`. When editing an image, update the URL map and then version the catalogue script.
 
 Images load when requested by the view. High-resolution textures are requested for zoomed planet views; moon detail photographs load on demand. Browser preferences and the existing astronomy navigation are preserved.
+
+## Glass and sky
+
+The navigation, planet information panels, weather cards, moon catalogue and dialogs share translucent shading and bright curved rims over a fixed star field. Outer cards use backdrop blur; nested tiles use transparent gradients without another blur layer. Narrow screens reduce the blur radius. Ten small star highlights fade slowly (six on phones); the field itself stays static. Highlights pause while the document is hidden or a dialog / planet viewer is open, and respect reduced-motion preferences. Opaque fallbacks cover browsers without backdrop filtering and reduced-transparency settings.
 
 ## Local preview
 

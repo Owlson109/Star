@@ -1,0 +1,77 @@
+/* A shared glass surface. Only outer panels blur; nested tiles share that layer. */
+:root{--bg:#050c17;--line:#b8dbeb28;--faint:#b8d9ea16;--muted:#b3c4d2;--dim:#9bb1c3;--glass-blur:18px;--glass-fill:rgba(9,24,40,.55);--glass-edge:rgba(205,235,247,.24);--glass-shadow:0 16px 38px #00000036,inset 0 1px 0 #f2ffff35,inset 0 -1px 0 #b6e4f512;--starfield:url("starfield.e81b1ca6fb.svg")}
+html{background:var(--bg)}
+body{isolation:isolate;background:transparent}
+.cosmos-backdrop{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:radial-gradient(ellipse at 12% 32%,#286e7e3b,transparent 57%),radial-gradient(ellipse at 89% 73%,#5553a537,transparent 55%),radial-gradient(ellipse at 68% 8%,#304e6c33,transparent 48%),#050c17}
+.cosmos-backdrop:before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 4% 42%,color-mix(in srgb,var(--bodyTint) 14%,transparent),transparent 52%),radial-gradient(ellipse at 92% 78%,#747dcc1c,transparent 51%);pointer-events:none}
+.cosmos-stars{position:absolute;inset:0;background-image:var(--starfield);background-repeat:repeat;background-size:1440px 1080px;opacity:.9}
+.cosmos-spark{position:absolute;left:var(--x);top:var(--y);width:2px;height:2px;background:#e3f5ff;border-radius:50%;box-shadow:0 0 6px 2px #aad9ff42;opacity:.45;animation:cosmos-twinkle var(--duration,9s) ease-in-out var(--delay,0s) infinite}
+@keyframes cosmos-twinkle{0%,100%{opacity:.25}45%{opacity:.82}65%{opacity:.48}}
+.weather-paused .cosmos-spark,body.has-sheet .cosmos-spark,body.viewing .cosmos-spark{animation-play-state:paused}
+body.viewing .cosmos-backdrop{visibility:hidden}
+
+/* Frosted navigation floats above the same sky without nesting blur layers. */
+#mast{background:linear-gradient(105deg,#c2ecff0a,#132a3c11),#071322a6;border-bottom-color:#b3e1ee25;-webkit-backdrop-filter:blur(18px) saturate(145%);backdrop-filter:blur(18px) saturate(145%);box-shadow:0 5px 25px #00000020,inset 0 -1px 0 #ffffff05}
+.tabs{background:linear-gradient(135deg,#d0f2ff12,#b9d4e604),#09152242;border-color:#c1e4ed25;box-shadow:inset 0 1px 0 #efffff19,0 4px 12px #0002}
+.tabs button[aria-current=page]{background:linear-gradient(140deg,#cefff131,#84d9ca15),#1e403944;border-color:#beefe44f;box-shadow:inset 0 1px 1px #f5fff841,0 3px 10px #0002;color:#d3fff2}
+.iconbutton,.vbutton,.action,.smallbtn,.chip{background:linear-gradient(135deg,#e3faff13,#b3d6e704),#0b22304d;border-color:#beddeb32;box-shadow:inset 0 1px 0 #f0ffff22,inset 0 -1px 0 #8ec7d910,0 3px 9px #0002}
+.iconbutton:hover:not(:disabled),.vbutton:hover,.action:hover:not(:disabled),.smallbtn:hover:not(:disabled){background:linear-gradient(135deg,#ddfff526,#b0daef0c),#20414566;border-color:#d0f5eb61}
+.primary{background:linear-gradient(135deg,#edfffdb3,#b6f4e6d9 45%,#8dd9c9e8);border-color:#e6fffccc;box-shadow:inset 0 2px 1px #ffffff6b,inset 0 -2px 2px #468f7d32,0 5px 24px #91e5d322;color:#102c27}
+.primary:hover{background:linear-gradient(135deg,#f5ffffd9,#c9fff0eb)}
+.smallbtn[aria-pressed=true],.chip[aria-pressed=true]{background:linear-gradient(135deg,#baffdf2e,#63ac9519);border-color:#b9efda73;box-shadow:inset 0 1px 0 #f0fff544;color:#dcfff0}
+
+/* Curved bright rims and soft inner reflections give the large cards depth. */
+.card,.card.hk,.moon-shell{position:relative;isolation:isolate;background:linear-gradient(135deg,#e7f6ff12,transparent 42%,#a9d4f108),var(--glass-fill);border-color:var(--glass-edge);border-top-color:#d5f2fc59;border-bottom-color:#a4ccdd26;box-shadow:var(--glass-shadow);-webkit-backdrop-filter:blur(var(--glass-blur)) saturate(155%);backdrop-filter:blur(var(--glass-blur)) saturate(155%)}
+.card:before,.moon-shell:before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;background:radial-gradient(ellipse at 0 0,#ebffff12,transparent 49%),linear-gradient(120deg,#f1fdff08,transparent 19%,transparent 78%,#c4e1ff05);box-shadow:inset 1px 0 0 #ddf7ff15,inset -1px 0 0 #b7d4f40b}
+.card h3,.card h4{color:#f1f7f8;text-shadow:0 1px 7px #04152650}
+.card .note,.lede{color:#c3d2dd}.sub{color:#b6cad5}.fine,.data-state{color:#a9bfce}.factrows dt,.datapair small{color:#b3c7d4}.factrows dd{color:#edf5f7}
+.icbox{background:linear-gradient(135deg,#d7fff825,#92dbca09);border-color:#c9f5ed3d;border-top-color:#e9fffa59;box-shadow:inset 0 1px 1px #fff2,0 3px 9px #0002;color:#c6f6e9}
+.track{background:#b9d6ed1b;box-shadow:inset 0 1px 2px #0003}.track span{box-shadow:0 0 8px #c2fff333}
+.section-title,.ribbon-title,.page-head{filter:drop-shadow(0 1px 4px #03101c80)}
+
+/* Nested surfaces are transparent lacquer, keeping one blur per information card. */
+.station{background:linear-gradient(135deg,#e1faff0d,#07192c26);border-color:#bfddeb26;border-top-color:#d9f5fc3d;box-shadow:inset 0 1px 0 #f5ffff10,inset 0 -1px 0 #c5e5f007,0 3px 13px #00000013}
+.station small,.station time{color:#afc5d0}.station .rh{color:#b7dce4}
+.current-weather{background:linear-gradient(110deg,#d2ffff10,#9dc9f006);border:1px solid #c1e8f219;box-shadow:inset 0 1px 0 #e8ffff13}.current-weather:hover{background:#b1e9e419;box-shadow:inset 0 1px 0 #e8ffff27}
+.forecast-tile{background:radial-gradient(ellipse at 25% 0,#d8faff1a,transparent 67%),linear-gradient(145deg,#bedeee0b,#071a2c30);border-color:#bfdfec30;border-top-color:#e1f6ff52;box-shadow:inset 0 1px 0 #ffffff19,inset 0 -1px 0 #acd5ed15,0 5px 13px #0002}
+.forecast-tile:before{background:linear-gradient(122deg,#f1ffff0c,transparent 36%);border-top-color:#ffffff13}
+.forecast-tile:hover{background-color:#9cdfd51a;border-color:#b5f0e58a;box-shadow:inset 0 1px 0 #ffffff32,0 8px 22px #0003}
+.forecast-tile[data-today=true]{border-color:#b4efd99c;background-color:#97dbc215}
+.forecast-condition{color:#e8f1f5}.forecast-issued,.forecast-temp-label{color:#a9c1d0}
+.warning-chip{box-shadow:inset 0 1px 0 rgba(var(--warning-rgb),.23),0 4px 16px #00000018}
+.warning-badge{box-shadow:inset 0 1px 0 #ffffff26,0 2px 6px #0002}
+.weather-metrics>div{background:linear-gradient(135deg,#d9f7ff0e,#0c213633);border-color:#bddfeb2b;box-shadow:inset 0 1px 0 #ffffff16}
+.day-selector button{background:linear-gradient(135deg,#daeeff0d,#a4c8e005);border-color:#b9d9e010;box-shadow:inset 0 1px 0 #ffffff0c}.day-selector [aria-current=date]{background:linear-gradient(135deg,#a7ecd02b,#92d6bd14);border-color:#b5ecd766;box-shadow:inset 0 1px 0 #effff938}
+
+/* A single glass rail holds the planet selectors. */
+.ribbon{padding:8px;gap:7px;border:1px solid #bdddec23;border-top-color:#d6f2ff3a;border-radius:19px;background:linear-gradient(135deg,#d5f3ff0a,#98c4df03),#0b1c2e51;box-shadow:inset 0 1px 0 #ecffff13,0 7px 20px #0002;-webkit-backdrop-filter:blur(10px) saturate(140%);backdrop-filter:blur(10px) saturate(140%)}
+.bodychip{background:linear-gradient(145deg,#c2e6f30d,#9ac6df03);border-color:#b6d9e51a;border-top-color:#e8f8ff2e;box-shadow:inset 0 1px 0 #ffffff0e;color:#d1e0e8}
+.bodychip:hover{background:#b7dbf21a;border-color:#c6e9f340}
+.bodychip[aria-pressed=true]{background:linear-gradient(135deg,#cefff22b,#a2ead80d),#558d791c;border-color:#b3efd48c;box-shadow:inset 0 1px 0 #f4fff552,inset 0 -1px 0 #95d3bd2e,0 3px 12px #0002;color:#e0fff2}
+.host-strip button,.moontile,.catalogitem,.stationchoice{background:linear-gradient(130deg,#d5efff10,#abcde006),#1023394d;border-color:#bddfeb29;border-top-color:#e7f8ff3b;box-shadow:inset 0 1px 0 #ffffff11}
+.host-strip [aria-pressed=true]{background:linear-gradient(135deg,#a9e8d82b,#7ec3b415);border-color:#aee6d77a;color:#d8fff0}.moontile:hover,.catalogitem:hover,.stationchoice:hover{background:#8ed8d31a;border-color:#b2e6e369}
+.search{background:linear-gradient(110deg,#dbf4ff09,#122b4122),#08152694;border-color:#b2d7e736;box-shadow:inset 0 1px 3px #0004,inset 0 -1px 0 #d3edf91a}
+.empty,.outlook{background:linear-gradient(120deg,#cde9ff0b,#06172a33);border-color:#b7dbea2e}
+
+/* Keep the existing planet renderer; the perimeter becomes an optical glass rim. */
+#stage:not(.viewing){border-color:#c4eaf14c;border-top-color:#e6fbff6b;box-shadow:0 12px 36px #0003,inset 0 1px 0 #e7ffff26}
+#stage:not(.viewing):after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:5;box-shadow:inset 0 1px 0 #efffff3d,inset 1px 0 0 #d4f6ff14,inset 0 -1px 0 #d1f0ff20;background:linear-gradient(125deg,#d6faff07,transparent 26%,transparent 79%,#cee2ff03)}
+#lens{border-color:#e5f6ff70;border-top-color:#ffffffad;box-shadow:inset 0 1px 1px #ffffff70,inset 0 0 0 2px #eeffff0c,inset 0 -2px 6px #d1fffb38,0 8px 24px #0004}
+.orbit-plot{border-color:#b8dce74a;border-top-color:#e5f5ff66;box-shadow:inset 0 1px 0 #edffff28,0 12px 32px #0003}
+.plot-hud{padding:7px 11px;border:1px solid #c5e7f32e;border-radius:12px;background:#12243791;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.vbutton,.viewer-tools{background:linear-gradient(135deg,#d8f6ff14,#99c5e006),#0b2135a3;border-color:#d5eef440;-webkit-backdrop-filter:blur(12px) saturate(140%);backdrop-filter:blur(12px) saturate(140%);box-shadow:inset 0 1px 0 #ffffff29,0 6px 24px #0003}
+.viewer-tools .iconbutton{box-shadow:none}
+
+/* Dialogs keep a denser tint so warnings and longer readings remain easy to read. */
+#sheet,#sheet[data-weather=true]{background:radial-gradient(ellipse at 8% 0,#d4f5ff18,transparent 57%),linear-gradient(140deg,#132f43b8,#0b1b31db);border-color:#c5e9ef58;border-top-color:#e9faff7a;box-shadow:inset 0 1px 0 #ffffff3d,inset 0 -1px 0 #c1e3f21c,0 28px 100px #0008;-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
+#sheet::backdrop,#sheet[data-weather=true]::backdrop{background:#020917a6}
+.sheet-header{background:linear-gradient(110deg,#d8f5ff07,transparent);border-bottom-color:#c7e2f022}
+#sheet[data-weather=true] .sheet-header .iconbutton{background:linear-gradient(135deg,#f1ffff1b,#b2cdeb08);border-color:#d6edf13b;box-shadow:inset 0 1px 0 #ffffff27}
+.notice{background:linear-gradient(130deg,#b5eee424,#bad0f30d),#0d2633d9;border-color:#b0e2d761;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 #fff3,0 8px 25px #0004}
+
+@media(max-width:760px){:root{--glass-blur:12px;--glass-fill:rgba(8,23,39,.62)}.cosmos-stars{opacity:.78}.ribbon{padding:7px;gap:6px}#mast{-webkit-backdrop-filter:blur(12px) saturate(135%);backdrop-filter:blur(12px) saturate(135%)}.card,.card.hk,.moon-shell{box-shadow:0 8px 22px #0002,inset 0 1px 0 #f2ffff32,inset 0 -1px 0 #b6e4f512}#sheet,#sheet[data-weather=true]{-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}}
+@media(max-width:600px){.tabs{padding:4px;margin-top:7px;border:1px solid #c0e6ef22;border-radius:28px;background:#beddef08}.tabs button{min-height:31px}.ribbon{border-radius:16px}.cosmos-spark:nth-of-type(n+7){display:none}}
+@media(prefers-reduced-motion:reduce){.cosmos-spark{animation:none!important;opacity:.5}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.card,.card.hk,.moon-shell{background:linear-gradient(135deg,#253e53ec,#0d2034f5)}#mast{background:#0b1b2ef2}#sheet,#sheet[data-weather=true]{background:linear-gradient(135deg,#243d51fa,#102035fc)}}
+@media(prefers-reduced-transparency:reduce){#mast,.card,.card.hk,.moon-shell,#sheet,#sheet[data-weather=true]{-webkit-backdrop-filter:none;backdrop-filter:none;background:#122337}.cosmos-backdrop{opacity:.45}}
+@media(forced-colors:active){.cosmos-backdrop{display:none}.card:before,.moon-shell:before,#stage:not(.viewing):after{display:none}.card,.card.hk,.moon-shell,#mast,#sheet,#sheet[data-weather=true]{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}}
