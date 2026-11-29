@@ -22,7 +22,7 @@ for(const code of Object.keys(ui.conditions))assert.notEqual(ui.condition(code).
 for(const code of Object.keys(ui.warnings)){const m=ui.warning({code});assert(m.label&&m.badge);assert(ui.symbol(m.kind,true).includes('<svg'));}
 assert.equal(ui.warning({code:'TC8NE'}).badge,'8');assert.equal(ui.warning({code:'TC8SW'}).label,'八號西南烈風或暴風信號');assert.equal(ui.warning({code:'WRAINB'}).tone,'black');
 assert(ui.symbol('fire',true).includes('wx-ember'));assert(ui.symbol('cyclone',true).includes('wx-storm-orbit'));assert(!ui.symbol('rain').includes('wx-downpour'),'Ordinary forecast symbols keep their calmer motion');
-const fades={};ctx.edgeTrack={scrollWidth:1000,clientWidth:300,scrollLeft:0,style:{setProperty:(k,v)=>fades[k]=v}};
+const fades={};ctx.edgeTrack={scrollWidth:1000,clientWidth:300,scrollLeft:0,parentElement:{style:{setProperty:(k,v)=>fades[k]=v}}};
 run('updateForecastEdges(edgeTrack)');assert.equal(fades['--fade-left'],'0px');assert.notEqual(fades['--fade-right'],'0px');
 ctx.edgeTrack.scrollLeft=300;run('updateForecastEdges(edgeTrack)');assert.notEqual(fades['--fade-left'],'0px');assert.notEqual(fades['--fade-right'],'0px');
 ctx.edgeTrack.scrollLeft=710;run('updateForecastEdges(edgeTrack)');assert.equal(fades['--fade-right'],'0px','Last card remains fully visible, including elastic overscroll');

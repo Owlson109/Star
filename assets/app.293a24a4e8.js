@@ -757,7 +757,7 @@ function forecastStrip(){
  const heading='<div class="forecast-heading"><div><span class="eyebrow">THE WEEK AHEAD</span><h4 id="forecastHeading">全港七天天氣預報</h4></div><span class="forecast-hint" id="forecastHint">左右滑動 · 點選詳情</span></div>';
  const day=r=>{const m=weatherFor(r),label=r.date===today?'今天':weekday(r.date);return '<li class="forecast-day"><button class="forecast-tile" data-day="'+r.date+'" data-today="'+(r.date===today)+'" aria-haspopup="dialog" aria-label="'+safe(label+' '+r.date+'，'+m.label+'，最高 '+(r.high==null?'待報':fmt(r.high)+' 度')+'，最低 '+(r.low==null?'待報':fmt(r.low)+' 度')+'，查看詳情')+'"><span class="forecast-date"><b>'+label+'</b><time datetime="'+r.date+'">'+r.date.slice(5).replace('-',' / ')+'</time></span><span class="forecast-art">'+WX.symbol(m.kind)+'</span><strong class="forecast-condition">'+safe(m.label)+'</strong><span class="forecast-temps"><strong>'+tempText(r.high)+'</strong><span>'+tempText(r.low)+'</span></span><span class="forecast-temp-label">最高 / 最低 °C</span><span class="forecast-open">查看詳情</span></button></li>'};
  const empty=f.controller?'正在取得七天天氣預報…':rec?'已儲存的預報已過期，請按上方「更新」。':'暫無預報資料，請按上方「更新」。';
- return '<section class="forecast-inline" aria-labelledby="forecastHeading" aria-busy="'+Boolean(f.controller)+'">'+heading+(days.length?'<ol class="forecast-track" tabindex="0" aria-label="全港七天天氣預報，左右捲動查看" aria-describedby="forecastHint">'+days.map(day).join('')+'</ol>':'<p class="forecast-empty">'+empty+'</p>')+'<p class="forecast-issued">'+(rec?'天文台發出 '+hkDate(rec.at)+' HKT':'香港天文台')+(days.length&&days.length<7?' · 目前有 '+days.length+' 天有效預報':'')+'</p></section>';
+ return '<section class="forecast-inline" aria-labelledby="forecastHeading" aria-busy="'+Boolean(f.controller)+'">'+heading+(days.length?'<div class="forecast-viewport"><ol class="forecast-track" tabindex="0" aria-label="全港七天天氣預報，左右捲動查看" aria-describedby="forecastHint">'+days.map(day).join('')+'</ol></div>':'<p class="forecast-empty">'+empty+'</p>')+'<p class="forecast-issued">'+(rec?'天文台發出 '+hkDate(rec.at)+' HKT':'香港天文台')+(days.length&&days.length<7?' · 目前有 '+days.length+' 天有效預報':'')+'</p></section>';
 }
 function forecastDayBody(date){
  const r=forecastDays().find(r=>r.date===date);if(!r)return '<p class="weather-unavailable">這一天的預報已不在有效日期內。請返回列表查看最新預報。</p>';
@@ -776,9 +776,10 @@ function warningBody(code){
 }
 let weatherObserver=null,forecastEdgeObserver=null,forecastEdgeResizeBound=false;
 function updateForecastEdges(track){
+ const viewport=track.parentElement;if(!viewport)return;
  const end=Math.max(0,track.scrollWidth-track.clientWidth),left=Math.max(0,Math.min(end,track.scrollLeft));
- track.style.setProperty('--fade-left',Math.min(28,left)+'px');
- track.style.setProperty('--fade-right',Math.min(28,end-left)+'px');
+ viewport.style.setProperty('--fade-left',Math.min(28,left)+'px');
+ viewport.style.setProperty('--fade-right',Math.min(28,end-left)+'px');
 }
 function observeForecastEdges(){
  if(!forecastEdgeObserver&&'ResizeObserver' in window)forecastEdgeObserver=new ResizeObserver(entries=>entries.forEach(e=>updateForecastEdges(e.target)));

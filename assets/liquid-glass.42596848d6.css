@@ -11,7 +11,8 @@ body{isolation:isolate;background:transparent}
 body.viewing .cosmos-backdrop{visibility:hidden}
 
 /* Frosted navigation floats above the same sky without nesting blur layers. */
-#mast{background:linear-gradient(105deg,#c2ecff0a,#132a3c11),#071322a6;border-bottom-color:#b3e1ee25;-webkit-backdrop-filter:blur(18px) saturate(145%);backdrop-filter:blur(18px) saturate(145%);box-shadow:0 5px 25px #00000020,inset 0 -1px 0 #ffffff05}
+#mast{isolation:isolate;background:transparent;border-bottom:0;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+#mast:before{content:'';position:absolute;inset:0 0 -16px;z-index:-1;pointer-events:none;background:linear-gradient(105deg,#c2ecff0a,#132a3c11),#071322b8;-webkit-backdrop-filter:blur(18px) saturate(145%);backdrop-filter:blur(18px) saturate(145%);-webkit-mask-image:linear-gradient(#000 calc(100% - 24px),transparent);mask-image:linear-gradient(#000 calc(100% - 24px),transparent)}
 .tabs{background:linear-gradient(135deg,#d0f2ff12,#b9d4e604),#09152242;border-color:#c1e4ed25;box-shadow:inset 0 1px 0 #efffff19,0 4px 12px #0002}
 .tabs button[aria-current=page]{background:linear-gradient(140deg,#cefff131,#84d9ca15),#1e403944;border-color:#beefe44f;box-shadow:inset 0 1px 1px #f5fff841,0 3px 10px #0002;color:#d3fff2}
 .iconbutton,.vbutton,.action,.smallbtn,.chip{background:linear-gradient(135deg,#e3faff13,#b3d6e704),#0b22304d;border-color:#beddeb32;box-shadow:inset 0 1px 0 #f0ffff22,inset 0 -1px 0 #8ec7d910,0 3px 9px #0002}
@@ -33,7 +34,7 @@ body.viewing .cosmos-backdrop{visibility:hidden}
 .station{background:linear-gradient(135deg,#e1faff0d,#07192c26);border-color:#bfddeb26;border-top-color:#d9f5fc3d;box-shadow:inset 0 1px 0 #f5ffff10,inset 0 -1px 0 #c5e5f007,0 3px 13px #00000013}
 .station small,.station time{color:#afc5d0}.station .rh{color:#b7dce4}
 .current-weather{background:linear-gradient(110deg,#d2ffff10,#9dc9f006);border:1px solid #c1e8f219;box-shadow:inset 0 1px 0 #e8ffff13}.current-weather:hover{background:#b1e9e419;box-shadow:inset 0 1px 0 #e8ffff27}
-.forecast-tile{background:radial-gradient(ellipse at 25% 0,#d8faff1a,transparent 67%),linear-gradient(145deg,#bedeee0b,#071a2c30);border-color:#bfdfec30;border-top-color:#e1f6ff52;box-shadow:inset 0 1px 0 #ffffff19,inset 0 -1px 0 #acd5ed15,0 5px 13px #0002}
+.forecast-tile{background:radial-gradient(ellipse at 25% 0,#d8faff1a,transparent 67%),linear-gradient(145deg,#bedeee0b,#071a2c30);border-color:#bfdfec55;border-top-color:#e1f6ff66;box-shadow:inset 0 1px 0 #ffffff19,inset 0 -1px 0 #acd5ed15,0 5px 13px #0002}
 .forecast-tile:before{background:linear-gradient(122deg,#f1ffff0c,transparent 36%);border-top-color:#ffffff13}
 .forecast-tile:hover{background-color:#9cdfd51a;border-color:#b5f0e58a;box-shadow:inset 0 1px 0 #ffffff32,0 8px 22px #0003}
 .forecast-tile[data-today=true]{border-color:#b4efd99c;background-color:#97dbc215}
@@ -69,9 +70,9 @@ body.viewing .cosmos-backdrop{visibility:hidden}
 #sheet[data-weather=true] .sheet-header .iconbutton{background:linear-gradient(135deg,#f1ffff1b,#b2cdeb08);border-color:#d6edf13b;box-shadow:inset 0 1px 0 #ffffff27}
 .notice{background:linear-gradient(130deg,#b5eee424,#bad0f30d),#0d2633d9;border-color:#b0e2d761;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 #fff3,0 8px 25px #0004}
 
-@media(max-width:760px){:root{--glass-blur:12px;--glass-fill:rgba(8,23,39,.62)}.cosmos-stars{opacity:.78}.ribbon{padding:7px;gap:6px}#mast{-webkit-backdrop-filter:blur(12px) saturate(135%);backdrop-filter:blur(12px) saturate(135%)}.card,.card.hk,.moon-shell{box-shadow:0 8px 22px #0002,inset 0 1px 0 #f2ffff32,inset 0 -1px 0 #b6e4f512}#sheet,#sheet[data-weather=true]{-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}}
+@media(max-width:760px){:root{--glass-blur:12px;--glass-fill:rgba(8,23,39,.62)}.cosmos-stars{opacity:.78}.ribbon{padding:7px;gap:6px}#mast:before{-webkit-backdrop-filter:blur(12px) saturate(135%);backdrop-filter:blur(12px) saturate(135%)}.card,.card.hk,.moon-shell{box-shadow:0 8px 22px #0002,inset 0 1px 0 #f2ffff32,inset 0 -1px 0 #b6e4f512}#sheet,#sheet[data-weather=true]{-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}}
 @media(max-width:600px){.tabs{padding:4px;margin-top:7px;border:1px solid #c0e6ef22;border-radius:28px;background:#beddef08}.tabs button{min-height:31px}.ribbon{border-radius:16px}.cosmos-spark:nth-of-type(n+7){display:none}}
 @media(prefers-reduced-motion:reduce){.cosmos-spark{animation:none!important;opacity:.5}}
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.card,.card.hk,.moon-shell{background:linear-gradient(135deg,#253e53ec,#0d2034f5)}#mast{background:#0b1b2ef2}#sheet,#sheet[data-weather=true]{background:linear-gradient(135deg,#243d51fa,#102035fc)}}
-@media(prefers-reduced-transparency:reduce){#mast,.card,.card.hk,.moon-shell,#sheet,#sheet[data-weather=true]{-webkit-backdrop-filter:none;backdrop-filter:none;background:#122337}.cosmos-backdrop{opacity:.45}}
-@media(forced-colors:active){.cosmos-backdrop{display:none}.card:before,.moon-shell:before,#stage:not(.viewing):after{display:none}.card,.card.hk,.moon-shell,#mast,#sheet,#sheet[data-weather=true]{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.card,.card.hk,.moon-shell{background:linear-gradient(135deg,#253e53ec,#0d2034f5)}#mast:before{background:#0b1b2ef2}#sheet,#sheet[data-weather=true]{background:linear-gradient(135deg,#243d51fa,#102035fc)}}
+@media(prefers-reduced-transparency:reduce){#mast:before,.card,.card.hk,.moon-shell,#sheet,#sheet[data-weather=true]{-webkit-backdrop-filter:none;backdrop-filter:none;background:#122337}.cosmos-backdrop{opacity:.45}}
+@media(forced-colors:active){.cosmos-backdrop,#mast:before{display:none}.card:before,.moon-shell:before,#stage:not(.viewing):after{display:none}.card,.card.hk,.moon-shell,#mast,#sheet,#sheet[data-weather=true]{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}}

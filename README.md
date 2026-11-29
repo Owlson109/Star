@@ -23,6 +23,8 @@ Images load when requested by the view. High-resolution textures are requested f
 
 The navigation, planet information panels, weather cards, moon catalogue and dialogs share translucent shading and bright curved rims over a fixed star field. Outer cards use backdrop blur; nested tiles use transparent gradients without another blur layer. Narrow screens reduce the blur radius. Ten small star highlights fade slowly (six on phones); the field itself stays static. Highlights pause while the document is hidden or a dialog / planet viewer is open, and respect reduced-motion preferences. Opaque fallbacks cover browsers without backdrop filtering and reduced-transparency settings.
 
+The navigation's decorative glass background fades softly below the tabs instead of ending at a hard border. Only that background fades; navigation labels and controls remain fully opaque and interactive.
+
 ## Local preview
 
 Run `python3 -m http.server 8765` in this directory and open `http://localhost:8765/`. Serve the entire directory over HTTP rather than opening the HTML alone.
@@ -35,7 +37,7 @@ Run `python3 -m http.server 8765` in this directory and open `http://localhost:8
 
 Hong Kong forecasts appear as seven compact horizontal cards below the local station readings. Each card uses the official `ForecastIcon` code for its animated symbol and weather caption. Click a date for the full forecast, wind, humidity and significant-rain probability in an animated dialog; dates can also be changed within that dialog. Narrow screens use a bottom sheet. Scrolling the cards does not change the selected planet.
 
-Overflowing forecast edges fade into the glass card using a transparent mask. A passive scroll listener and resize observer adjust each edge independently: the first / last date stays fully visible at the corresponding end, and both fades disappear when all seven dates fit. Feed refreshes preserve the position and recalculate the fades.
+Overflowing forecast edges blend into the glass card using separate, pointer-transparent gradient overlays. The scrolling content is not masked, and card surfaces do not transform on hover or touch, keeping their borders and date labels stable while animated weather symbols continue moving. A passive scroll listener and resize observer adjust each edge independently: the first / last date stays fully visible at the corresponding end, and both fades disappear when all seven dates fit. Feed refreshes preserve the position and recalculate the fades.
 
 The existing Update button refreshes temperature, humidity, forecasts (`fnd`), current conditions (`rhrread`), local forecast (`flw`), warning summary (`warnsum`) and warning details (`warningInfo`) together. The list retains its scroll position and focus as responses arrive. Past forecast dates are excluded using Hong Kong time.
 
