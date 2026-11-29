@@ -91,5 +91,8 @@ body.viewing .cosmos-backdrop{visibility:hidden}
 /* iOS: avoid combining a masked backdrop filter with the sticky header.
    An alpha gradient preserves the frosted colour and soft edge without sampling text. */
 @supports (-webkit-touch-callout:none){
- #mast:before{-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none;background:linear-gradient(180deg,#0c1c2ee8 0%,#0c1c2ee8 calc(100% - 24px),#0c1c2e00 100%)}
+ /* Let the native status bar sample an opaque page colour. The decorative
+    star field still paints above the body background inside its isolation. */
+ html,body{background-color:#0a1019}
+ #mast:before{-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none;background:linear-gradient(180deg,#0a1019 0%,#0a1019 calc(100% - 24px),#0a101900 100%)}
 }
