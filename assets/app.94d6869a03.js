@@ -83,10 +83,16 @@ fillIcons();
 // Parse the official formats before committing a response. Each channel has its own data, timestamp and cancellation.
 const hkURL='https://data.weather.gov.hk/weatherAPI/';
 const swpc='https://services.swpc.noaa.gov/';
+const WX=window.COSMIC_WEATHER;
+const HK_FEEDS=['temp','rh','forecast','current','localWeather','warnings','warningDetails'];
 const FEEDS={
  temp:[hkURL+'hko_data/regional-weather/latest_1min_temperature.csv','temperature'],
  rh:[hkURL+'hko_data/regional-weather/latest_1min_humidity.csv','humidity'],
  forecast:[hkURL+'opendata/weather.php?dataType=fnd&lang=tc','hko-forecast'],
+ current:[hkURL+'opendata/weather.php?dataType=rhrread&lang=tc',null],
+ localWeather:[hkURL+'opendata/weather.php?dataType=flw&lang=tc',null],
+ warnings:[hkURL+'opendata/weather.php?dataType=warnsum&lang=tc',null],
+ warningDetails:[hkURL+'opendata/weather.php?dataType=warningInfo&lang=tc',null],
  flares:[swpc+'json/goes/primary/xray-flares-7-day.json','flares'],
  kp:[swpc+'products/noaa-planetary-k-index.json','kp'],
  rover:['https://mars.nasa.gov/rss/api/?feed=weather&category=msl&feedtype=json&ver=1.0',null]
@@ -122,13 +128,41 @@ function parseFeed(key,raw){
   return records;
  }
  const data=JSON.parse(raw);
+ if(key==='warnings'){
+  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('警告資料格式不符');
+  const items=[];
+  for(const [group,r] of Object.entries(data)){
+   if(!/^W[A-Z0-9]+$/.test(group)||!r||typeof r!=='object'||typeof r.code!=='string'||typeof r.name!=='string'||!r.name.trim()||!r.actionCode||utc(r.updateTime)===null)throw Error('警告資料不完整');
+   if(r.actionCode==='CANCEL'||r.code==='CANCEL')continue;
+   if(!/^[A-Z0-9]+$/.test(r.code))throw Error('警告代碼不符');
+   items.push({group,code:r.code,name:r.name,type:r.type||'',issued:utc(r.issueTime),updated:utc(r.updateTime),expires:utc(r.expireTime)});
+  }
+  return items;
+ }
+ if(key==='warningDetails'){
+  if(!data||typeof data!=='object'||Array.isArray(data)||(data.details!==undefined&&!Array.isArray(data.details)))throw Error('警告詳情格式不符');
+  if(!data.details&&Object.keys(data).length)throw Error('警告詳情不完整');
+  return (data.details||[]).map(r=>{
+   if(!r||typeof r.warningStatementCode!=='string'||!Array.isArray(r.contents)||!r.contents.every(s=>typeof s==='string')||utc(r.updateTime)===null)throw Error('警告詳情不完整');
+   return {group:r.warningStatementCode,code:r.subtype||r.warningStatementCode,contents:r.contents,updated:utc(r.updateTime)};
+  });
+ }
+ if(key==='current'){
+  const at=utc(data.updateTime),codes=(Array.isArray(data.icon)?data.icon:[]).map(strictNumber).filter(n=>Number.isInteger(n)&&WX.conditions[n]);
+  if(at===null||!codes.length)throw Error('現時天氣資料不完整');
+  return {at,iconAt:utc(data.iconUpdateTime)||at,codes};
+ }
+ if(key==='localWeather'){
+  const at=utc(data.updateTime);if(at===null||typeof data.forecastDesc!=='string'||!data.forecastDesc.trim())throw Error('本港天氣預測不完整');
+  return {at,period:data.forecastPeriod||'本港天氣預測',description:data.forecastDesc,outlook:data.outlook||'',situation:data.generalSituation||''};
+ }
  if(key==='forecast'){
   const at=utc(data.updateTime);if(at===null||!Array.isArray(data.weatherForecast))throw Error('預報資料不完整');
   const records=new Map();
   for(const r of data.weatherForecast){if(!r||typeof r!=='object')continue;
    const date=date8(String(r.forecastDate||''));if(!date||typeof r.forecastWeather!=='string'||!r.forecastWeather.trim())continue;
    const read=(s,u)=>r[s]?.unit===u?strictNumber(r[s].value):null;
-   if(!records.has(date)) records.set(date,{date,weather:r.forecastWeather,wind:r.forecastWind||'',low:read('forecastMintemp','C'),high:read('forecastMaxtemp','C'),rhLow:read('forecastMinrh','percent'),rhHigh:read('forecastMaxrh','percent'),psr:r.PSR||''});
+   if(!records.has(date)) records.set(date,{date,weather:r.forecastWeather,wind:r.forecastWind||'',icon:strictNumber(r.ForecastIcon),low:read('forecastMintemp','C'),high:read('forecastMaxtemp','C'),rhLow:read('forecastMinrh','percent'),rhHigh:read('forecastMaxrh','percent'),psr:r.PSR||''});
   }
   if(!records.size)throw Error('沒有有效預報');
   return {at,days:[...records.values()].sort((a,b)=>a.date.localeCompare(b.date))};
@@ -167,7 +201,7 @@ function initFeeds(){
   let value=seed?parseFeed(key,DATA.feeds[seed]):null,at=null;
   const old=local.get(key);
   if(old?.raw){try{const saved=parseFeed(key,old.raw);
-   const stamp=v=>!v?0:key==='temp'||key==='rh'?Math.max(...Object.values(v).map(r=>r.at)):key==='forecast'?v.at:key==='kp'?v[0]?.at||0:key==='flares'?v[0]?.start||0:v.sol;
+   const stamp=v=>!v?0:key==='temp'||key==='rh'?Math.max(...Object.values(v).map(r=>r.at)):['forecast','current','localWeather'].includes(key)?v.at:['warnings','warningDetails'].includes(key)?old.at||0:key==='kp'?v[0]?.at||0:key==='flares'?v[0]?.start||0:v.sol;
    if(stamp(saved)>=stamp(value)||key==='flares'&&!saved.length){value=saved;at=old.at}
   }catch{/* Corrupted storage falls back to the dated bundle. */}}
   observations[key]={value,at,failed:false,controller:null,base:at?'cache':'seed'};
@@ -179,7 +213,7 @@ function storeFeed(key,raw,via='online'){
   const latest=v=>Math.max(...Object.values(v).map(s=>s.at));
   if(latest(value)<latest(f.value))throw Error('較早的觀測');
  }
- if(key==='forecast'&&f.value&&value.at<f.value.at)throw Error('較早的預報');
+ if(['forecast','current','localWeather'].includes(key)&&f.value&&value.at<f.value.at)throw Error('較早的預報');
  if(key==='rover'&&f.value){
   const prev=f.value;if(value.sol<prev.sol)return;
   if(value.sol===prev.sol&&value.date===prev.date){
@@ -194,7 +228,7 @@ let feedRedraw=0;
 function feedChanged(){
  if(feedRedraw)return;
  feedRedraw=requestAnimationFrame(()=>{feedRedraw=0;if(route.page==='home')updateFeedCards();const top=route.sheets.at(-1);
- if(top==='forecast'||top==='station')refreshFeedSheet(top)});
+ if(top==='forecast'||top==='station'||/^(day|warning|currentWeather)(:|$)/.test(top||''))refreshFeedSheet(top)});
 }
 // Dedicated read-only relay; only public HKO feeds are available at this endpoint.
 const WEATHER_RELAY='https://script.google.com/macros/s/AKfycbyZYLUjL_qdY5wD4ckLffHPkeDTUxI2Uq3X4dx3PnsJTAcPs5nF9Zxhbo0W8w2fpzTh/exec';
@@ -241,7 +275,7 @@ async function refreshFeed(key){
   }
  }finally{if(f.controller===ctrl){f.controller=null;feedChanged()}}
 }
-const refreshHK=()=>Promise.all(['temp','rh','forecast'].map(refreshFeed));
+const refreshHK=()=>Promise.all(HK_FEEDS.map(refreshFeed));
 const refreshSun=()=>Promise.all(['flares','kp'].map(refreshFeed));
 function cancelFeeds(){for(const f of Object.values(observations)){const c=f.controller;if(c){f.controller=null;c.abort()}}}
 function statusText(keys){
@@ -249,7 +283,7 @@ function statusText(keys){
  if(entries.some(f=>f.controller))return '正在查詢官方資料…';
  const failed=entries.filter(f=>f.failed).length;
  if(failed===entries.length&&entries.every(f=>!f.value))return '未能連接資料來源，暫無已儲存紀錄。';
- if(failed){const names={temp:'氣溫',rh:'濕度',forecast:'預報',kp:'Kp',flares:'耀斑',rover:'火星測站'};return keys.filter(k=>observations[k].failed).map(k=>names[k]+(observations[k].error?'（'+observations[k].error+'）':'')).join('、')+'未能更新，保留上次紀錄；請查看觀測時間並重試。'}
+ if(failed){const names={temp:'氣溫',rh:'濕度',forecast:'預報',current:'現時天氣',localWeather:'本港預測',warnings:'天氣警告',warningDetails:'警告詳情',kp:'Kp',flares:'耀斑',rover:'火星測站'};return keys.filter(k=>observations[k].failed).map(k=>names[k]+(observations[k].error?'（'+observations[k].error+'）':'')).join('、')+'未能更新，保留上次紀錄；請查看資料時間並重試。'}
  if(entries.every(f=>f.base==='seed'))return entries.some(f=>f.value)?'隨附歷史紀錄':'尚未查詢';
  const at=Math.max(...entries.map(f=>f.at||0));return '最近取得 '+hkDate(at)+' HKT';
 }
@@ -690,30 +724,79 @@ function installSceneInput(){
  });
 }
 
+const forecastDays=()=>{const today=hkDate(Date.now()).slice(0,10);return (observations.forecast.value?.days||[]).filter(r=>r.date>=today).slice(0,7)};
+const weekday=date=>'星期'+'日一二三四五六'[new Date(date+'T12:00:00Z').getUTCDay()];
+const tempText=n=>n==null?'—':fmt(n)+'°';
+const weatherFor=r=>{const m=WX.condition(r.icon);return m.kind==='unknown'?{...m,label:r.weather||m.label}:m};
+const liveFeed=key=>{const f=observations[key];return !!f.value&&f.base==='online'&&!f.failed&&f.at<=Date.now()&&Date.now()-f.at<300000};
+function activeWarnings(){
+ const items=(observations.warnings.value||[]).filter(w=>!w.expires||w.expires>Date.now());
+ if(liveFeed('warnings')&&liveFeed('warningDetails')&&!items.some(w=>/^TC(?:8|9|10)/.test(w.code))){
+  const pre=observations.warningDetails.value.find(w=>w.group==='WTCPRE8'&&w.code!=='CANCEL');
+  if(pre&&!items.some(w=>w.code==='WTCPRE8'))items.push({group:'WTCPRE8',code:'WTCPRE8',name:WX.warning({code:'WTCPRE8'}).label,issued:pre.updated,updated:pre.updated,expires:null});
+ }
+ const rank={WTMW:0,TC10:1,TC9:2,WRAINB:3,WL:4,TC8NE:5,TC8SE:5,TC8SW:5,TC8NW:5,WRAINR:6};
+ return items.sort((a,b)=>(rank[a.code]??20)-(rank[b.code]??20)||a.code.localeCompare(b.code));
+}
+function warningList(){
+ const f=observations.warnings,fresh=liveFeed('warnings'),items=activeWarnings();
+ const state=fresh?'現正生效':f.value?'上次記錄 · 狀態待確認':f.controller?'正在查詢':'暫未取得';
+ const stamp=f.at?'核對 '+hkDate(f.at)+' HKT':'香港天文台';
+ const heading='<div class="warning-heading"><h4 id="warningHeading">天氣警告 <span class="warning-state">'+state+'</span></h4><span>'+stamp+'</span></div>';
+ const empty=fresh?'目前沒有生效的天氣警告':f.controller?'正在取得天文台警告…':'暫未能確認警告狀態，請按「更新」或查看天文台。';
+ const cards=items.map(w=>{const m=WX.warning(w);return '<li><button class="warning-chip tone-'+m.tone+'" data-warning="'+safe(w.code)+'" aria-haspopup="dialog"><span class="warning-emblem">'+WX.symbol(m.kind,true)+'<span class="warning-badge">'+m.badge+'</span></span><span class="warning-copy"><strong>'+safe(m.label)+'</strong><span>'+safe(fresh?'生效中 · 點選詳情':'上次記錄 · 點選詳情')+'</span></span>'+icon('chevron')+'</button></li>'}).join('');
+ return '<section class="warning-region" aria-labelledby="warningHeading" data-live="'+fresh+'">'+heading+(cards?'<ul class="warning-track">'+cards+'</ul>':'<p class="warning-empty">'+icon(fresh?'check':'info')+empty+'</p>')+(!fresh&&items.length?'<p class="warning-caution">以上為上次取得的警告，現時狀態待確認。</p>':'')+'</section>';
+}
+function currentWeather(){
+ const f=observations.current,r=f.value,fresh=r&&!f.failed&&Date.now()-r.at<7200000;
+ const labels=r?r.codes.map(c=>WX.condition(c).label).join('、'):'現時天氣待更新';
+ return '<button class="current-weather" data-act="currentWeather" aria-haspopup="dialog"><span class="current-symbol">'+WX.symbol(r?WX.condition(r.codes[0]).kind:'unknown')+'</span><span class="current-copy"><span class="eyebrow">'+(fresh?'現在 · 全港天氣':'全港天氣 · 待確認')+'</span><strong>'+safe(labels)+'</strong><span>'+(r?'圖示更新 '+hkDate(r.iconAt)+' HKT':'由香港天文台提供')+'</span></span><span class="current-more">本港天氣詳情 '+icon('chevron')+'</span></button>';
+}
 function forecastStrip(){
- const f=observations.forecast,rec=f.value,today=hkDate(Date.now()).slice(0,10);
- const days=(rec?.days||[]).filter(r=>r.date>=today).slice(0,7);
- const heading='<div class="forecast-heading"><div><h4 id="forecastHeading">全港七天天氣預報</h4><span class="forecast-issued">'+(rec?'發出 '+hkDate(rec.at)+' HKT':'香港天文台')+'</span></div><span class="forecast-hint" id="forecastHint">左右滑動 '+icon('right')+'</span></div>';
- const day=r=>{
-  const weekday='星期'+'日一二三四五六'[new Date(r.date+'T12:00:00Z').getUTCDay()];
-  const date=r.date.slice(5).replace('-',' / '),label=r.date===today?'今天':weekday;
-  const low=r.low==null?'—':fmt(r.low)+'°',high=r.high==null?'—':fmt(r.high)+'°';
-  const humidity=r.rhLow!=null&&r.rhHigh!=null?fmt(r.rhLow)+'–'+fmt(r.rhHigh)+'%':'待報';
-  return '<li class="forecast-day"'+(r.date===today?' data-today="true"':'')+'><div class="forecast-date"><b>'+label+'</b><time datetime="'+safe(r.date)+'">'+date+'</time></div><div class="forecast-temps" aria-label="'+safe('最高 '+(r.high==null?'待報':fmt(r.high)+' 度')+'，最低 '+(r.low==null?'待報':fmt(r.low)+' 度'))+'"><strong>'+high+'</strong><span>'+low+'</span><small>°C</small></div><span class="forecast-temp-label">最高 / 最低</span><p class="forecast-weather">'+safe(r.weather)+'</p><dl class="forecast-details"><div><dt>顯著降雨概率</dt><dd>'+safe(r.psr||'待報')+'</dd></div><div><dt>相對濕度</dt><dd>'+humidity+'</dd></div></dl><p class="forecast-wind">'+icon('wind')+'<span>'+safe(r.wind||'風向資料待報')+'</span></p></li>';
- };
+ const f=observations.forecast,rec=f.value,today=hkDate(Date.now()).slice(0,10),days=forecastDays();
+ const heading='<div class="forecast-heading"><div><span class="eyebrow">THE WEEK AHEAD</span><h4 id="forecastHeading">全港七天天氣預報</h4></div><span class="forecast-hint" id="forecastHint">左右滑動 · 點選詳情</span></div>';
+ const day=r=>{const m=weatherFor(r),label=r.date===today?'今天':weekday(r.date);return '<li class="forecast-day"><button class="forecast-tile" data-day="'+r.date+'" data-today="'+(r.date===today)+'" aria-haspopup="dialog" aria-label="'+safe(label+' '+r.date+'，'+m.label+'，最高 '+(r.high==null?'待報':fmt(r.high)+' 度')+'，最低 '+(r.low==null?'待報':fmt(r.low)+' 度')+'，查看詳情')+'"><span class="forecast-date"><b>'+label+'</b><time datetime="'+r.date+'">'+r.date.slice(5).replace('-',' / ')+'</time></span><span class="forecast-art">'+WX.symbol(m.kind)+'</span><strong class="forecast-condition">'+safe(m.label)+'</strong><span class="forecast-temps"><strong>'+tempText(r.high)+'</strong><span>'+tempText(r.low)+'</span></span><span class="forecast-temp-label">最高 / 最低 °C</span><span class="forecast-open">查看詳情</span></button></li>'};
  const empty=f.controller?'正在取得七天天氣預報…':rec?'已儲存的預報已過期，請按上方「更新」。':'暫無預報資料，請按上方「更新」。';
- return '<section class="forecast-inline" aria-labelledby="forecastHeading" aria-busy="'+Boolean(f.controller)+'">'+heading+(days.length?'<ol class="forecast-track" tabindex="0" aria-label="全港七天天氣預報，左右捲動查看" aria-describedby="forecastHint">'+days.map(day).join('')+'</ol>'+(days.length<7?'<p class="forecast-note">目前有 '+days.length+' 天有效預報。</p>':''):'<p class="forecast-empty">'+empty+'</p>')+'</section>';
+ return '<section class="forecast-inline" aria-labelledby="forecastHeading" aria-busy="'+Boolean(f.controller)+'">'+heading+(days.length?'<ol class="forecast-track" tabindex="0" aria-label="全港七天天氣預報，左右捲動查看" aria-describedby="forecastHint">'+days.map(day).join('')+'</ol>':'<p class="forecast-empty">'+empty+'</p>')+'<p class="forecast-issued">'+(rec?'天文台發出 '+hkDate(rec.at)+' HKT':'香港天文台')+(days.length&&days.length<7?' · 目前有 '+days.length+' 天有效預報':'')+'</p></section>';
+}
+function forecastDayBody(date){
+ const r=forecastDays().find(r=>r.date===date);if(!r)return '<p class="weather-unavailable">這一天的預報已不在有效日期內。請返回列表查看最新預報。</p>';
+ const m=weatherFor(r),humidity=r.rhLow!=null&&r.rhHigh!=null?fmt(r.rhLow)+'–'+fmt(r.rhHigh)+'%':'待報';
+ return '<div class="weather-detail" data-weather-panel="'+safe(date)+'"><div class="day-selector" aria-label="選擇預報日期">'+forecastDays().map(d=>'<button data-day="'+d.date+'"'+(d.date===date?' aria-current="date"':'')+' aria-label="'+weekday(d.date)+' '+d.date+'">'+weekday(d.date).replace('星期','週')+'<span>'+d.date.slice(8)+'</span></button>').join('')+'</div><div class="weather-detail-hero"><span class="detail-weather-art">'+WX.symbol(m.kind)+'</span><div><span class="eyebrow">'+safe(weekday(date))+' · '+date.slice(5).replace('-',' / ')+'</span><h3>'+safe(m.label)+'</h3><p class="detail-temps"><strong>'+tempText(r.high)+'</strong><span>'+tempText(r.low)+'</span><small>°C</small></p><span class="detail-caption">最高 / 最低</span></div></div><p class="detail-description">'+safe(r.weather)+'</p><dl class="weather-metrics"><div class="metric-wind"><dt>'+icon('wind')+'風向及風力</dt><dd>'+safe(r.wind||'待報')+'</dd></div><div><dt>'+icon('drop')+'相對濕度</dt><dd>'+humidity+'</dd></div><div><dt>'+icon('weather')+'顯著降雨概率</dt><dd>'+safe(r.psr||'待報')+'</dd></div></dl><p class="detail-source">香港天文台 · 全港預報<br>發出 '+hkDate(observations.forecast.value.at)+' HKT</p></div>';
+}
+function currentWeatherBody(){
+ const r=observations.localWeather.value,c=observations.current.value;
+ return '<div class="weather-detail"><div class="weather-detail-hero"><span class="detail-weather-art">'+WX.symbol(c?WX.condition(c.codes[0]).kind:'unknown')+'</span><div><span class="eyebrow">HONG KONG · 現時天氣</span><h3>'+safe(c?c.codes.map(n=>WX.condition(n).label).join('、'):'資料待報')+'</h3><p class="detail-caption">'+(c?'圖示更新 '+hkDate(c.iconAt)+' HKT':'請更新天氣資料')+'</p></div></div>'+(r?'<h3>'+safe(r.period)+'</h3><p class="detail-description">'+safe(r.description)+'</p>'+(r.outlook?'<h3>展望</h3><p class="detail-description">'+safe(r.outlook)+'</p>':'')+'<p class="detail-source">香港天文台 · 發出 '+hkDate(r.at)+' HKT</p>':'<p class="weather-unavailable">本港天氣預測暫未取得，請返回並按「更新」。</p>')+'</div>';
+}
+function warningBody(code){
+ const w=activeWarnings().find(w=>w.code===code),fresh=liveFeed('warnings');
+ if(!w)return '<div class="weather-unavailable">'+icon('info')+'這項警告已不在最新取得的有效警告列表中。<p>請返回查看最新狀態。</p></div>';
+ const m=WX.warning(w),detail=observations.warningDetails.value?.find(r=>r.group===w.group&&r.code===w.code&&r.updated>=(w.issued||0)),detailFresh=liveFeed('warningDetails');
+ return '<div class="weather-detail tone-'+m.tone+'"><div class="warning-detail-hero"><span class="warning-emblem">'+WX.symbol(m.kind,true)+'<span class="warning-badge">'+m.badge+'</span></span><div><span class="eyebrow">HONG KONG OBSERVATORY</span><h3>'+safe(m.label)+'</h3><p>'+safe(fresh?'現正生效':'上次記錄 · 現時狀態待確認')+'</p></div></div><dl class="warning-times">'+(w.issued?'<div><dt>發出</dt><dd>'+hkDate(w.issued)+' HKT</dd></div>':'')+'<div><dt>更新</dt><dd>'+hkDate(w.updated)+' HKT</dd></div>'+(w.expires?'<div><dt>有效至</dt><dd>'+hkDate(w.expires)+' HKT</dd></div>':'')+'</dl><div class="warning-bulletin"><h3>天文台警告內容</h3>'+(!fresh?'<p class="warning-caution">警告狀態待確認，請更新資料或查看天文台。</p>':'')+(detail?(!detailFresh?'<p class="warning-caution">以下為上次取得的內容。</p>':'')+detail.contents.map(p=>'<p>'+safe(p)+'</p>').join(''):'<p>詳細內容暫未取得，請查看天文台最新公布。</p>')+'</div>'+external('查看天文台最新警告','https://www.hko.gov.hk/tc/wservice/warning/warn.htm')+'<p class="detail-source">警告資料：香港天文台 · 動態圖示：本站設計</p></div>';
+}
+let weatherObserver=null;
+function observeWeatherMotion(){
+ if(!('IntersectionObserver' in window))return;
+ if(!weatherObserver)weatherObserver=new IntersectionObserver(entries=>{for(const e of entries)e.target.dataset.running=e.isIntersecting?'true':'false'},{rootMargin:'40px'});
+ weatherObserver.disconnect();
+ document.querySelectorAll('.wx-symbol').forEach(el=>{el.dataset.running='false';weatherObserver.observe(el)});
+}
+function openWeatherDetail(name,element){
+ if(element?.getBoundingClientRect){const r=element.getBoundingClientRect();$('sheet').style.setProperty('--weather-origin',Math.round(r.top+r.height/2<innerHeight/2?-24:24)+'px')}
+ const top=route.sheets.at(-1);
+ if(top?.startsWith('day:')&&name.startsWith('day:')){change({sheets:[...route.sheets.slice(0,-1),name]},false);return}
+ openSheet(name);
 }
 
 function weatherCard(){
- const keys=['temp','rh','forecast'];
+ const keys=HK_FEEDS;
  const stations=[...new Set([selectedStation,'Sha Tin','Wetland Park'].filter(x=>typeof x==='string'&&x))];
  const rows=stations.map(id=>{
   const t=observations.temp.value[id],rh=observations.rh.value[id],name=stationInfo(id)[1];
   const stamps=t&&rh&&t.at===rh.at?hkDate(t.at):[(t?'氣溫 '+hkDate(t.at):''),(rh?'濕度 '+hkDate(rh.at):'')].filter(Boolean).join(' / ');
   return '<div class="station"><b>'+safe(id==='Wetland Park'?'天水圍':name)+'</b><small>'+safe(id==='Wetland Park'?'濕地公園站':id)+'</small><strong>'+(t?unit(fmt(t.value),'°C'):'<span class="fine">氣溫待報</span>')+'</strong><span class="rh">'+icon('drop')+(rh?fmt(rh.value)+'%':'濕度待報')+'</span><time>'+safe(stamps||'暫無本站讀數')+'</time></div>';
  }).join('');
- return card('香港分區天氣','weather','<div class="station-grid">'+rows+'</div>'+forecastStrip()+'<div class="card-foot">'+button('station','搜尋地區','search','textbtn')+'</div><div class="data-state" role="status">'+safe(statusText(keys))+'</div>'+importLink(keys),{id:'feed-hk',cls:'hk',sub:'香港天文台 · 測站觀測 · 香港時間',action:feedButton(keys,'refreshHK')});
+ return card('香港分區天氣','weather','<div class="station-grid">'+rows+'</div>'+currentWeather()+warningList()+forecastStrip()+'<div class="card-foot">'+button('station','搜尋地區','search','textbtn')+'</div><div class="data-state" role="status">'+safe(statusText(keys))+'</div>'+importLink(keys),{id:'feed-hk',cls:'hk wide',sub:'香港天文台 · 測站觀測 · 香港時間',action:feedButton(keys,'refreshHK')});
 }
 function compositionCard(p){
  const cols=p.id==='mercury',bars=['#96d9cb','#8bb6d5','#b3acd0','#d4ad91'];
@@ -774,11 +857,15 @@ function renderCards(){
 function updateFeedCards(){
  if(route.viewer)return;
  const builders={'feed-hk':weatherCard,'feed-kp':kpCard,'feed-flares':flareCard,'feed-rover':roverCard};
- for(const [id,builder] of Object.entries(builders)){const el=$(id);if(!el)continue;const act=el.contains(document.activeElement)?document.activeElement.dataset.act:null;
+ for(const [id,builder] of Object.entries(builders)){const el=$(id);if(!el)continue;const active=el.contains(document.activeElement)?document.activeElement:null,act=active?.dataset.act,day=active?.dataset.day,warning=active?.dataset.warning;
   const track=el.querySelector('.forecast-track'),scroll=track?.scrollLeft||0,trackFocused=track===document.activeElement;
+  const warnings=el.querySelector('.warning-track'),warningScroll=warnings?.scrollLeft||0;
   el.outerHTML=builder();const next=$(id),nextTrack=next.querySelector('.forecast-track');
   if(nextTrack){nextTrack.scrollLeft=scroll;if(trackFocused)nextTrack.focus({preventScroll:true})}
-  if(act)next.querySelector('[data-act="'+act+'"]')?.focus({preventScroll:true})}
+  const nextWarnings=next.querySelector('.warning-track');if(nextWarnings)nextWarnings.scrollLeft=warningScroll;
+  const selector=day?'[data-day="'+day+'"]':warning?'[data-warning="'+warning+'"]':act?'[data-act="'+act+'"]':null;
+  if(selector)next.querySelector(selector)?.focus({preventScroll:true})}
+ observeWeatherMotion();
 }
 function ensureRibbon(){
  if($('ribbon').childElementCount!==9)$('ribbon').innerHTML=BODIES.map((p,i)=>'<button class="bodychip" data-body="'+i+'" aria-label="觀測'+safe(p.name)+'">'+portrait(p)+'<span>'+safe(p.name)+'</span></button>').join('');
@@ -837,36 +924,46 @@ function moonBody(m){
  return lead+(m.note?'<p class="lede">'+safe(m.note)+'</p>':'')+'<h3>觀測資料</h3>'+facts(rows)+'<h3>資料來源</h3>'+(m.science?external('NASA · '+moonTitle(m),m.science):'')+(m.photo?external(m.photo.title,m.photo.source):'')+reflink('discovery')+(m.axis||m.period?reflink('elements'):'')+(m.radius?reflink('physical'):'');
 }
 function feedFileBody(keys){
- const names={temp:'分區氣溫 CSV',rh:'分區濕度 CSV',forecast:'全港預報 JSON',flares:'太陽耀斑 JSON',kp:'地磁指數 JSON',rover:'好奇號 REMS JSON'};
+ const names={temp:'分區氣溫 CSV',rh:'分區濕度 CSV',forecast:'全港預報 JSON',current:'現時天氣 JSON',localWeather:'本港天氣預測 JSON',warnings:'天氣警告摘要 JSON',warningDetails:'天氣警告詳情 JSON',flares:'太陽耀斑 JSON',kp:'地磁指數 JSON',rover:'好奇號 REMS JSON'};
  return '<p class="lede">如果瀏覽器無法直接更新，可開啟官方資料，儲存 CSV 或 JSON 後載入。畫面會保留檔案內的觀測時間。</p>'+keys.filter(k=>FEEDS[k]).map(k=>'<div class="import-row">'+external(names[k],FEEDS[k][0])+'<label class="smallbtn">選取檔案<input type="file" data-feedfile="'+safe(k)+'" aria-label="載入'+safe(names[k])+'" accept=".csv,.json,.txt,text/csv,application/json,text/plain"></label></div>').join('')+'<p id="importStatus" role="status" class="fine"></p>';
 }
-let sheetFocus=null,sheetPrior=[],savedSheetScroll=new Map();
+let sheetFocus=null,sheetFocusSelector=null,sheetExitAnimation=null,sheetPrior=[],savedSheetScroll=new Map();
 function renderSheet(prev=[]){
  const stack=route.sheets,top=stack.at(-1),dialog=$('sheet');
  if(prev.length)savedSheetScroll.set(prev.join('|'),$('sheetBody').scrollTop);
  if(!top){
-  if(dialog.open){dialog.close();document.body.classList.remove('has-sheet');if(sheetFocus?.isConnected)sheetFocus.focus({preventScroll:true});else $('sheetClose').blur()}
-  currentPhoto=null;sheetFocus=null;return;
+  const finish=()=>{if(route.sheets.length)return;dialog.close();dialog.classList.remove('weather-closing');document.body.classList.remove('has-sheet');const target=sheetFocus?.isConnected?sheetFocus:sheetFocusSelector?document.querySelector(sheetFocusSelector):null;if(target)target.focus({preventScroll:true});else $('sheetClose').blur();sheetFocus=null;sheetFocusSelector=null;observeWeatherMotion()};
+  if(dialog.open){if(dialog.dataset.weather==='true'&&!motion.matches&&dialog.animate){dialog.classList.add('weather-closing');sheetExitAnimation=dialog.animate([{opacity:1,transform:'translateY(0) scale(1)'},{opacity:0,transform:'translateY(24px) scale(.96)'}],{duration:220,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});sheetExitAnimation.finished.then(finish).catch(()=>{})}else finish()}
+  currentPhoto=null;return;
  }
- const wasOpen=dialog.open;if(!wasOpen){sheetFocus=document.activeElement;savedSheetScroll.clear()}
+ if(sheetExitAnimation){sheetExitAnimation.cancel();sheetExitAnimation=null}dialog.classList.remove('weather-closing');
+ const wasOpen=dialog.open;if(!wasOpen){sheetFocus=document.activeElement;const d=sheetFocus?.dataset;sheetFocusSelector=d?.day?'[data-day="'+d.day+'"]':d?.warning?'[data-warning="'+d.warning+'"]':d?.act?'[data-act="'+d.act+'"]':null;savedSheetScroll.clear()}
  const [kind,id]=top.split(':');let title='',kicker='',body='';
+ dialog.dataset.weather=String(['day','warning','currentWeather'].includes(kind));
  if(kind==='catalog'){title='天體列表';kicker='CELESTIAL CATALOGUE';body=catalogMarkup()}
  else if(kind==='sources'){title='資料及影像來源';kicker='REFERENCES';body=renderSourceList()}
  else if(kind==='station'){title='搜尋香港觀測站';kicker='HONG KONG OBSERVATORY';body='<label class="search">'+icon('search')+'<input id="stationSearch" autocomplete="off" type="search" placeholder="地名、測站或英文名稱" aria-label="搜尋觀測站" value="'+safe(stationQuery)+'"></label><div class="stationlist" id="stationList">'+stationResults()+'</div>'}
  else if(kind==='forecast'){title='香港七天天氣預報';kicker='HONG KONG FORECAST';body=forecastBody()}
+ else if(kind==='day'){title=weekday(id)+' · '+id.slice(5).replace('-','月')+'日';kicker='DAILY FORECAST';body=forecastDayBody(id)}
+ else if(kind==='warning'){title='天氣警告';kicker='OFFICIAL WEATHER WARNING';body=warningBody(id)}
+ else if(kind==='currentWeather'){title='本港天氣';kicker='HONG KONG WEATHER';body=currentWeatherBody()}
  else if(kind==='files'){title='載入官方資料檔';kicker='OBSERVATION DATA';body=feedFileBody((id||'').split(','))}
  else if(kind==='moon'){const m=MOON_INDEX.get(id);if(!m)return;title=moonTitle(m);kicker=m.name&&m.name!==title?m.name.toUpperCase():BODIES[route.host].en.toUpperCase()+' / SATELLITE';body=moonBody(m)}
  else if(kind==='photo'){const m=MOON_INDEX.get(id);if(!m?.photo)return;title=moonTitle(m)+'影像';kicker='MISSION PHOTOGRAPH';body='<div class="photozoom" id="photoZoom"><img id="photoImage" '+moonPhotoSrc(id)+' alt="'+safe(m.photo.caption)+'"></div><div class="btnrow photo-tools">'+button('photoOut','縮小','minus','smallbtn')+'<output id="photoFactor" class="num">1×</output>'+button('photoIn','放大','plus','smallbtn')+button('photoReset','重設','reset','smallbtn')+'</div><p class="photo-info">'+safe(m.photo.caption)+'<small>'+safe(m.photo.credit)+'</small></p>'}
  $('sheetTitle').textContent=title;$('sheetKicker').textContent=kicker;$('sheetBody').innerHTML=body;$('sheetBack').hidden=stack.length<=1;
  if(!wasOpen){document.body.classList.add('has-sheet');dialog.showModal()}
+ else if(dialog.dataset.weather==='true'&&!motion.matches&&prev.at(-1)!==top)$('sheetBody').animate?.([{opacity:.25,transform:'translateY(12px)'},{opacity:1,transform:'translateY(0)'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'});
  if(kind==='photo')initPhoto();else currentPhoto=null;
  $('sheetBody').scrollTop=stack.length<prev.length?savedSheetScroll.get(stack.join('|'))||0:0;
  if(kind==='station'&&matchMedia('(pointer:fine)').matches)$('stationSearch').focus({preventScroll:true});
+ else if(wasOpen&&kind==='day')$('sheetBody').querySelector('[data-day="'+id+'"]')?.focus({preventScroll:true});
  else $('sheetClose').focus({preventScroll:true});
+ observeWeatherMotion();
 }
 function refreshFeedSheet(top){
  if(top==='station'&&$('stationList')){$('stationList').innerHTML=stationResults();return}
  if(top==='forecast'){const el=$('sheetBody'),t=el.scrollTop,open=el.querySelector('details')?.open,act=el.contains(document.activeElement)?document.activeElement.dataset.act:null;el.innerHTML=forecastBody();if(open&&el.querySelector('details'))el.querySelector('details').open=true;el.scrollTop=t;if(act)el.querySelector('[data-act="'+act+'"]')?.focus({preventScroll:true})}
+ if(/^(day|warning|currentWeather)(:|$)/.test(top||'')){const el=$('sheetBody'),scroll=el.scrollTop,day=el.contains(document.activeElement)?document.activeElement.dataset.day:null,[kind,id]=top.split(':');el.innerHTML=kind==='day'?forecastDayBody(id):kind==='warning'?warningBody(id):currentWeatherBody();el.scrollTop=scroll;if(day)el.querySelector('[data-day="'+day+'"]')?.focus({preventScroll:true});observeWeatherMotion()}
 }
 function initPhoto(){
  const box=$('photoZoom'),img=$('photoImage'),pts=new Map();let scale=1,x=0,y=0,tapped=0,moved=false,origin;
@@ -994,6 +1091,7 @@ function applyRoute(next,initial=false){
  if(!next.viewer&&prev.viewer)updateFeedCards();
  if(pageChanged&&!initial){window.scrollTo(0,pageScroll.get(next.page)||0);$('content').focus({preventScroll:true})}
  if(next.page==='home')requestAnimationFrame(()=>{sizeScene();invalidateScene()});
+ observeWeatherMotion();
  updateCompact();
 }
 function updateCompact(){const label=$('compactTitle');label.hidden=route.viewer||route.page!=='home'||stage.getBoundingClientRect().bottom>$('mast').getBoundingClientRect().bottom+5;$('mast').classList.toggle('compact',!label.hidden)}
@@ -1001,7 +1099,7 @@ const actions={
  home:()=>nav('home'),orbit:()=>nav('orbit'),moons:()=>nav('moons'),catalog:()=>openSheet('catalog'),sources:()=>openSheet('sources'),prev:()=>setPlanet(route.body-1),next:()=>setPlanet(route.body+1),
  showcase:()=>{if(!route.viewer)change({viewer:true})},exitView:()=>stepBack(),system:()=>setSystem(!scene.system),zoomIn:()=>zoomView(1.28),zoomOut:()=>zoomView(1/1.28),viewReset:resetView,
  viewPlay:()=>{scene.playing=!scene.playing;scene.last=0;updateViewerUI();invalidateScene()},
- station:()=>openSheet('station'),forecast:()=>openSheet('forecast'),refreshHK,refreshSun,refreshForecast:()=>refreshFeed('forecast'),refreshRover:()=>refreshFeed('rover'),
+ station:()=>openSheet('station'),forecast:()=>openSheet('forecast'),currentWeather:el=>openWeatherDetail('currentWeather',el),refreshHK,refreshSun,refreshForecast:()=>refreshFeed('forecast'),refreshRover:()=>refreshFeed('rover'),
  feedFiles:el=>openSheet('files:'+el.dataset.keys),sheetClose:()=>stepBack(true),sheetBack:()=>stepBack(),photoIn:()=>currentPhoto?.zoom(1.35),photoOut:()=>currentPhoto?.zoom(1/1.35),photoReset:()=>currentPhoto?.reset(),
  orbitDetail:()=>setPlanet(orbitState.selected),orbitPlay:()=>{orbitState.playing=!orbitState.playing;orbitState.last=0;updateOrbitPanel();wakeOrbit()},moreMoons:()=>{moonLimit+=64;updateMoonResults()},
  fullscreen:async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else if(document.documentElement.webkitRequestFullscreen)document.documentElement.webkitRequestFullscreen();else notice('此瀏覽器可使用 3D 演示的滿版檢視。')}catch{notice('目前瀏覽器限制系統全螢幕，可繼續使用滿版演示。')}}
@@ -1010,6 +1108,8 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(performance.now()<suppressClickUntil&&b.dataset.act==='showcase'){e.preventDefault();return}
  if(b.dataset.act){actions[b.dataset.act]?.(b);return}
+ if(b.dataset.day){openWeatherDetail('day:'+b.dataset.day,b);return}
+ if(b.dataset.warning){openWeatherDetail('warning:'+b.dataset.warning,b);return}
  if(b.dataset.nav){nav(b.dataset.nav);return}
  if(b.dataset.body!==undefined){setPlanet(+b.dataset.body);return}
  if(b.dataset.host){if(+b.dataset.host!==route.host){moonQuery='';moonLimit=48;change({host:+b.dataset.host},false)}return}
@@ -1031,7 +1131,7 @@ document.addEventListener('change',async e=>{
 $('sheet').addEventListener('cancel',e=>{e.preventDefault();stepBack()});
 $('sheet').addEventListener('click',e=>{if(e.target!==$('sheet'))return;const r=$('sheet').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)stepBack(true)});
 document.addEventListener('keydown',e=>{
- if(route.sheets.length||e.target.matches('input,select,textarea')||e.target.closest('.forecast-track')||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(route.sheets.length||e.target.matches('input,select,textarea')||e.target.closest('.forecast-track,.warning-track')||e.altKey||e.ctrlKey||e.metaKey)return;
  if(scene.viewer){
   if(e.key==='Tab'){const buttons=[...stage.querySelectorAll('button:not([disabled])')].filter(b=>b.offsetParent!==null&&b.tabIndex>=0);const first=buttons[0],last=buttons.at(-1);
    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}return}
@@ -1044,7 +1144,7 @@ let swipe=null;
 function listenSwipe(){
  const home=$('home');
  home.addEventListener('pointerdown',e=>{
-  if(scene.viewer||e.target.closest('#lens,.ribbon,.forecast-track,button:not(#globeHit),input,a,dialog')||e.button!==0){swipe=null;return}
+  if(scene.viewer||e.target.closest('#lens,.ribbon,.forecast-track,.warning-track,button:not(#globeHit),input,a,dialog')||e.button!==0){swipe=null;return}
   swipe={id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()};
  });
  home.addEventListener('pointermove',e=>{if(!swipe||e.pointerId!==swipe.id||motion.matches||!stage.contains(e.target))return;
@@ -1058,6 +1158,7 @@ let lastForeground=!document.hidden, pickingFeedFile=false;
 document.addEventListener('click',e=>{if(e.target.matches('[data-feedfile]'))pickingFeedFile=true},true);
 document.addEventListener('cancel',e=>{if(e.target.matches('[data-feedfile]'))pickingFeedFile=false},true);
 function foreground(visible){
+ document.documentElement.classList.toggle('weather-paused',!visible);
  if(lastForeground===visible)return;lastForeground=visible;scene.last=orbitState.last=0;
  if(visible){if(!pickingFeedFile&&!route.sheets.at(-1)?.startsWith('files:')){
    if(route.page!=='home'||route.body!==3||route.viewer||route.sheets.length)change({...SKY,sheets:[]},false);
@@ -1070,7 +1171,8 @@ window.addEventListener('pagehide',()=>foreground(false));window.addEventListene
 motion.addEventListener?.('change',()=>{scene.playing=!motion.matches;orbitState.playing=!motion.matches;scene.blend=null;glass.velocity=glass.shear=0;updateViewerUI();if(route.page==='orbit')updateOrbitPanel();wakeOrbit();invalidateScene()});
 document.addEventListener('fullscreenchange',()=>{document.querySelector('.fullbutton').innerHTML=icon(document.fullscreenElement?'collapse':'expand');sizeScene()});
 let scrollFrame=0;window.addEventListener('scroll',()=>{if(!scrollFrame)scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;updateCompact()})},{passive:true});
-setInterval(()=>{if(document.hidden)return;setClock();const today=hkDate(Date.now()).slice(0,10);if(today!==lastToday){lastToday=today;if(route.page==='home')updateFeedCards();if(route.sheets.at(-1)==='forecast')refreshFeedSheet('forecast')}},15000);
+let lastWarningView='';
+setInterval(()=>{if(document.hidden)return;setClock();const today=hkDate(Date.now()).slice(0,10),warningView=JSON.stringify([liveFeed('warnings'),activeWarnings().map(w=>w.code)]);if(today!==lastToday||warningView!==lastWarningView){lastToday=today;lastWarningView=warningView;if(route.page==='home')updateFeedCards();const top=route.sheets.at(-1);if(top==='forecast'||/^(day|warning|currentWeather)(:|$)/.test(top||''))refreshFeedSheet(top)}},15000);
 DATA.refs.diameters=['NASA · Planetary Fact Sheet (Metric)','https://nssdc.gsfc.nasa.gov/planetary/factsheet/'];
 initScene();installSceneInput();listenSwipe();applyRoute(route,true);setClock();if(!document.hidden)refreshHK();
 

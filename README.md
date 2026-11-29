@@ -10,11 +10,12 @@ A static astronomy and Hong Kong weather site, deployed from `main` with GitHub 
 - `assets/styles.<hash>.css`: responsive presentation.
 - `assets/app.<hash>.js`: navigation, weather, WebGL/Canvas rendering and image loading.
 - `assets/catalog.<hash>.js`: astronomy catalogue and image URL map.
+- `assets/weather-ui.<hash>.js`: original animated weather and warning symbols, matched to HKO codes.
 - `assets/images/`: original WebP/PNG images, extracted without recompression.
 
 Files use content hashes so updated resources get new URLs. When editing a CSS/JS file, recalculate its hash, rename it, and update its reference in `index.html`. When editing an image, update the URL map and then version the catalogue script.
 
-Images load when requested by the view. High-resolution textures are requested for zoomed planet views; moon detail photographs load on demand. Weather endpoints, browser preferences and application routing remain the same.
+Images load when requested by the view. High-resolution textures are requested for zoomed planet views; moon detail photographs load on demand. Browser preferences and the existing astronomy navigation are preserved.
 
 ## Local preview
 
@@ -26,4 +27,16 @@ Run `python3 -m http.server 8765` in this directory and open `http://localhost:8
 
 ## Seven-day forecast
 
-Hong Kong forecasts appear as a horizontal list below the local station readings. The existing Update button refreshes temperature, humidity and forecasts together. The list keeps its horizontal position while responses arrive, excludes past forecast dates using Hong Kong time, and displays the forecast issue time.
+Hong Kong forecasts appear as seven compact horizontal cards below the local station readings. Each card uses the official `ForecastIcon` code for its animated symbol and weather caption. Click a date for the full forecast, wind, humidity and significant-rain probability in an animated dialog; dates can also be changed within that dialog. Narrow screens use a bottom sheet. Scrolling the cards does not change the selected planet.
+
+The existing Update button refreshes temperature, humidity, forecasts (`fnd`), current conditions (`rhrread`), local forecast (`flw`), warning summary (`warnsum`) and warning details (`warningInfo`) together. The list retains its scroll position and focus as responses arrive. Past forecast dates are excluded using Hong Kong time.
+
+Warnings are a separate **current-warning** list, never predictions assigned to future days. Official names, rain/fire warning colours and tropical cyclone signal numbers are retained alongside original vector illustrations. Cancelled and expired warnings are excluded. Pre-No.8 announcements come from fresh `warningInfo`. A failed request, cached-only state or a check older than five minutes is explicitly labelled unconfirmed; a failed request never becomes “no warnings”. The check time and official issue/update/expiry times remain visible. No background polling or notifications are added.
+
+Animations use CSS transforms and opacity, pause outside the viewport or while the page is hidden, and respect `prefers-reduced-motion`. SVG gradients use unique identifiers so simultaneous symbols do not conflict.
+
+Official references: [HKO API documentation](https://www.hko.gov.hk/en/weatherAPI/doc/files/HKO_Open_Data_API_Documentation.pdf), [HKO weather icon meanings](https://www.hko.gov.hk/tc/textonly/explain/wxicon.htm).
+
+## Verification
+
+Run `node tests/weather.cjs` for network-free checks of parsing, warning cancellation/expiry/freshness, severity matching, pre-No.8 handling, forecast presentation, escaping, combined refresh and focus/scroll retention. Test data is not used by the site.
