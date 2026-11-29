@@ -1031,7 +1031,7 @@ document.addEventListener('change',async e=>{
 $('sheet').addEventListener('cancel',e=>{e.preventDefault();stepBack()});
 $('sheet').addEventListener('click',e=>{if(e.target!==$('sheet'))return;const r=$('sheet').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)stepBack(true)});
 document.addEventListener('keydown',e=>{
- if(route.sheets.length||e.target.matches('input,select,textarea')||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(route.sheets.length||e.target.matches('input,select,textarea')||e.target.closest('.forecast-track')||e.altKey||e.ctrlKey||e.metaKey)return;
  if(scene.viewer){
   if(e.key==='Tab'){const buttons=[...stage.querySelectorAll('button:not([disabled])')].filter(b=>b.offsetParent!==null&&b.tabIndex>=0);const first=buttons[0],last=buttons.at(-1);
    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}return}
@@ -1044,7 +1044,7 @@ let swipe=null;
 function listenSwipe(){
  const home=$('home');
  home.addEventListener('pointerdown',e=>{
-  if(scene.viewer||e.target.closest('#lens,.ribbon,button:not(#globeHit),input,a,dialog')||e.button!==0){swipe=null;return}
+  if(scene.viewer||e.target.closest('#lens,.ribbon,.forecast-track,button:not(#globeHit),input,a,dialog')||e.button!==0){swipe=null;return}
   swipe={id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()};
  });
  home.addEventListener('pointermove',e=>{if(!swipe||e.pointerId!==swipe.id||motion.matches||!stage.contains(e.target))return;
