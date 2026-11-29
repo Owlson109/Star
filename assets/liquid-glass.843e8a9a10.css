@@ -76,3 +76,11 @@ body.viewing .cosmos-backdrop{visibility:hidden}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.card,.card.hk,.moon-shell{background:linear-gradient(135deg,#253e53ec,#0d2034f5)}#mast:before{background:#0b1b2ef2}#sheet,#sheet[data-weather=true]{background:linear-gradient(135deg,#243d51fa,#102035fc)}}
 @media(prefers-reduced-transparency:reduce){#mast:before,.card,.card.hk,.moon-shell,#sheet,#sheet[data-weather=true]{-webkit-backdrop-filter:none;backdrop-filter:none;background:#122337}.cosmos-backdrop{opacity:.45}}
 @media(forced-colors:active){.cosmos-backdrop,#mast:before{display:none}.card:before,.moon-shell:before,#stage:not(.viewing):after{display:none}.card,.card.hk,.moon-shell,#mast,#sheet,#sheet[data-weather=true]{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}}
+
+/* Edge veils sit above the planet scroller without masking its cards. */
+.ribbon-viewport{position:relative;isolation:isolate;min-width:0;border-radius:19px}
+.ribbon-viewport:before,.ribbon-viewport:after{content:'';position:absolute;top:1px;bottom:1px;z-index:2;pointer-events:none}
+.ribbon-viewport:before{left:1px;width:var(--fade-left,0px);border-radius:18px 0 0 18px;background:linear-gradient(90deg,#102a35,#102a35ad 24%,#102a3500)}
+.ribbon-viewport:after{right:1px;width:var(--fade-right,0px);border-radius:0 18px 18px 0;background:linear-gradient(270deg,#131e34,#131e34ad 24%,#131e3400)}
+@media(max-width:600px){.ribbon-viewport{border-radius:16px}.ribbon-viewport:before{border-radius:15px 0 0 15px}.ribbon-viewport:after{border-radius:0 15px 15px 0}}
+@media(forced-colors:active){.ribbon-viewport:before,.ribbon-viewport:after{display:none}}

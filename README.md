@@ -23,6 +23,8 @@ Images load when requested by the view. High-resolution textures are requested f
 
 The navigation, planet information panels, weather cards, moon catalogue and dialogs share translucent shading and bright curved rims over a fixed star field. Outer cards use backdrop blur; nested tiles use transparent gradients without another blur layer. Narrow screens reduce the blur radius. Ten small star highlights fade slowly (six on phones); the field itself stays static. Highlights pause while the document is hidden or a dialog / planet viewer is open, and respect reduced-motion preferences. Opaque fallbacks cover browsers without backdrop filtering and reduced-transparency settings.
 
+The planet selector uses independent edge gradients while horizontally scrolling; each gradient disappears at its corresponding end, and both disappear when all nine bodies fit.
+
 The navigation's decorative glass background fades softly below the tabs instead of ending at a hard border. Only that background fades; navigation labels and controls remain fully opaque and interactive.
 
 ## Local preview

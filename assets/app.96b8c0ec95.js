@@ -775,19 +775,19 @@ function warningBody(code){
  return '<div class="weather-detail tone-'+m.tone+'"><div class="warning-detail-hero"><span class="warning-emblem">'+WX.symbol(m.kind,true)+'<span class="warning-badge">'+m.badge+'</span></span><div><span class="eyebrow">HONG KONG OBSERVATORY</span><h3>'+safe(m.label)+'</h3><p>'+safe(fresh?'現正生效':'上次記錄 · 現時狀態待確認')+'</p></div></div><dl class="warning-times">'+(w.issued?'<div><dt>發出</dt><dd>'+hkDate(w.issued)+' HKT</dd></div>':'')+'<div><dt>更新</dt><dd>'+hkDate(w.updated)+' HKT</dd></div>'+(w.expires?'<div><dt>有效至</dt><dd>'+hkDate(w.expires)+' HKT</dd></div>':'')+'</dl><div class="warning-bulletin"><h3>天文台警告內容</h3>'+(!fresh?'<p class="warning-caution">警告狀態待確認，請更新資料或查看天文台。</p>':'')+(detail?(!detailFresh?'<p class="warning-caution">以下為上次取得的內容。</p>':'')+detail.contents.map(p=>'<p>'+safe(p)+'</p>').join(''):'<p>詳細內容暫未取得，請查看天文台最新公布。</p>')+'</div>'+external('查看天文台最新警告','https://www.hko.gov.hk/tc/wservice/warning/warn.htm')+'<p class="detail-source">警告資料：香港天文台 · 動態圖示：本站設計</p></div>';
 }
 let weatherObserver=null,forecastEdgeObserver=null,forecastEdgeResizeBound=false;
-function updateForecastEdges(track){
+function updateScrollEdges(track){
  const viewport=track.parentElement;if(!viewport)return;
  const end=Math.max(0,track.scrollWidth-track.clientWidth),left=Math.max(0,Math.min(end,track.scrollLeft));
  viewport.style.setProperty('--fade-left',Math.min(28,left)+'px');
  viewport.style.setProperty('--fade-right',Math.min(28,end-left)+'px');
 }
 function observeForecastEdges(){
- if(!forecastEdgeObserver&&'ResizeObserver' in window)forecastEdgeObserver=new ResizeObserver(entries=>entries.forEach(e=>updateForecastEdges(e.target)));
+ if(!forecastEdgeObserver&&'ResizeObserver' in window)forecastEdgeObserver=new ResizeObserver(entries=>entries.forEach(e=>updateScrollEdges(e.target)));
  forecastEdgeObserver?.disconnect();
- if(!forecastEdgeResizeBound&&!forecastEdgeObserver){window.addEventListener?.('resize',()=>document.querySelectorAll('.forecast-track').forEach(updateForecastEdges),{passive:true});forecastEdgeResizeBound=true}
+ if(!forecastEdgeResizeBound&&!forecastEdgeObserver){window.addEventListener?.('resize',()=>document.querySelectorAll('.forecast-track').forEach(updateScrollEdges),{passive:true});forecastEdgeResizeBound=true}
  document.querySelectorAll('.forecast-track').forEach(track=>{
-  if(!track.dataset.edgesBound){track.addEventListener('scroll',()=>updateForecastEdges(track),{passive:true});track.dataset.edgesBound='true'}
-  forecastEdgeObserver?.observe(track);updateForecastEdges(track);
+  if(!track.dataset.edgesBound){track.addEventListener('scroll',()=>updateScrollEdges(track),{passive:true});track.dataset.edgesBound='true'}
+  forecastEdgeObserver?.observe(track);updateScrollEdges(track);
  });
 }
 function observeWeatherMotion(){
@@ -883,8 +883,18 @@ function updateFeedCards(){
   if(selector)next.querySelector(selector)?.focus({preventScroll:true})}
  observeWeatherMotion();
 }
+let ribbonEdgeObserver=null;
 function ensureRibbon(){
  if($('ribbon').childElementCount!==9)$('ribbon').innerHTML=BODIES.map((p,i)=>'<button class="bodychip" data-body="'+i+'" aria-label="觀測'+safe(p.name)+'">'+portrait(p)+'<span>'+safe(p.name)+'</span></button>').join('');
+ const track=$('ribbon');
+ if(!track.dataset.edgesBound){
+  const update=()=>updateScrollEdges(track);
+  track.addEventListener('scroll',update,{passive:true});
+  if('ResizeObserver' in window){ribbonEdgeObserver=new ResizeObserver(update);ribbonEdgeObserver.observe(track)}
+  else window.addEventListener('resize',update,{passive:true});
+  track.dataset.edgesBound='true';
+ }
+ updateScrollEdges(track);
 }
 function renderPlanet(){
  const idx=route.body,p=BODIES[idx];scene.idx=idx;
@@ -899,6 +909,7 @@ function renderPlanet(){
  $('passage').children[0].disabled=!idx;$('passage').children[1].disabled=idx===8;
  ensureRibbon();[...$('ribbon').children].forEach((e,i)=>e.setAttribute('aria-pressed',String(i===idx)));
  const wrap=$('ribbon'),active=wrap.children[idx];if(wrap.scrollWidth>wrap.clientWidth){const target=active.offsetLeft-wrap.offsetLeft+active.offsetWidth/2-wrap.clientWidth/2;wrap.scrollTo({left:Math.max(0,target),behavior:'instant'})}
+ updateScrollEdges(wrap);
  renderCards();bgDirty=true;setLensPosition();invalidateScene();document.title=p.name+' · 宇宙氣象台';
 }
 let moonLimit=48;
