@@ -1185,6 +1185,7 @@ let lastForeground=!document.hidden, pickingFeedFile=false;
 document.addEventListener('click',e=>{if(e.target.matches('[data-feedfile]'))pickingFeedFile=true},true);
 document.addEventListener('cancel',e=>{if(e.target.matches('[data-feedfile]'))pickingFeedFile=false},true);
 function foreground(visible){
+ if(visible)requestAnimationFrame(()=>{const ribbon=$('ribbon');if(ribbon)updateScrollEdges(ribbon);document.querySelectorAll('.forecast-track').forEach(updateScrollEdges)});
  document.documentElement.classList.toggle('weather-paused',!visible);
  if(lastForeground===visible)return;lastForeground=visible;scene.last=orbitState.last=0;
  if(visible){if(!pickingFeedFile&&!route.sheets.at(-1)?.startsWith('files:')){

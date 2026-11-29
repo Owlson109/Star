@@ -84,3 +84,12 @@ body.viewing .cosmos-backdrop{visibility:hidden}
 .ribbon-viewport:after{right:1px;width:var(--fade-right,0px);border-radius:0 18px 18px 0;background:linear-gradient(270deg,#131e34,#131e34ad 24%,#131e3400)}
 @media(max-width:600px){.ribbon-viewport{border-radius:16px}.ribbon-viewport:before{border-radius:15px 0 0 15px}.ribbon-viewport:after{border-radius:0 15px 15px 0}}
 @media(forced-colors:active){.ribbon-viewport:before,.ribbon-viewport:after{display:none}}
+
+/* Keep navigation text above the decorative frost in its own stacking layer. */
+#mast:before{z-index:0}
+#mast>.bar{position:relative;z-index:1}
+/* iOS: avoid combining a masked backdrop filter with the sticky header.
+   An alpha gradient preserves the frosted colour and soft edge without sampling text. */
+@supports (-webkit-touch-callout:none){
+ #mast:before{-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none;background:linear-gradient(180deg,#0c1c2ee8 0%,#0c1c2ee8 calc(100% - 24px),#0c1c2e00 100%)}
+}

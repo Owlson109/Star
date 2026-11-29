@@ -134,3 +134,5 @@ body.viewing{overflow:hidden}#stage.viewing{position:fixed;inset:0;width:100%;he
 @media(max-width:600px){.warning-chip .warning-emblem{width:62px;height:64px}.warning-chip .warning-emblem .wx-symbol{width:58px;height:58px}}
 @media(prefers-reduced-motion:reduce){.warning-chip:before,.warning-chip:after{animation:none!important;opacity:.35}}
 @media(forced-colors:active){.forecast-viewport:before,.forecast-viewport:after,.warning-chip:before,.warning-chip:after,.wx-alert-aura{display:none}}
+
+footer{flex-wrap:wrap}

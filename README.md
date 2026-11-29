@@ -54,3 +54,9 @@ Official references: [HKO API documentation](https://www.hko.gov.hk/en/weatherAP
 ## Verification
 
 Run `node tests/weather.cjs` for network-free checks of parsing, warning cancellation/expiry/freshness, severity matching, pre-No.8 handling, forecast presentation, escaping, combined refresh and focus/scroll retention. Test data is not used by the site.
+
+## Installed shortcut updates
+
+The page shell is checked without HTTP cache on launch and foreground restoration, with no polling. Changed asset URLs trigger one fresh navigation when no dialog, planet viewer or form is active. A session guard prevents reload loops; network errors leave the current page usable. The footer also provides a manual fresh-page button. Scroll gradients are recalculated on restoration. Previously installed pages must load this update once before they can perform these checks.
+
+On iOS, the sticky navigation background uses an alpha gradient without a masked backdrop filter; labels stay on a separate foreground layer. Other glass panels retain their existing appearance.
