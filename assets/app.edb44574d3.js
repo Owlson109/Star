@@ -690,6 +690,21 @@ function installSceneInput(){
  });
 }
 
+function forecastStrip(){
+ const f=observations.forecast,rec=f.value,today=hkDate(Date.now()).slice(0,10);
+ const days=(rec?.days||[]).filter(r=>r.date>=today).slice(0,7);
+ const heading='<div class="forecast-heading"><div><h4 id="forecastHeading">全港七天天氣預報</h4><span class="forecast-issued">'+(rec?'發出 '+hkDate(rec.at)+' HKT':'香港天文台')+'</span></div><span class="forecast-hint" id="forecastHint">左右滑動 '+icon('right')+'</span></div>';
+ const day=r=>{
+  const weekday='星期'+'日一二三四五六'[new Date(r.date+'T12:00:00Z').getUTCDay()];
+  const date=r.date.slice(5).replace('-',' / '),label=r.date===today?'今天':weekday;
+  const low=r.low==null?'—':fmt(r.low)+'°',high=r.high==null?'—':fmt(r.high)+'°';
+  const humidity=r.rhLow!=null&&r.rhHigh!=null?fmt(r.rhLow)+'–'+fmt(r.rhHigh)+'%':'待報';
+  return '<li class="forecast-day"'+(r.date===today?' data-today="true"':'')+'><div class="forecast-date"><b>'+label+'</b><time datetime="'+safe(r.date)+'">'+date+'</time></div><div class="forecast-temps" aria-label="'+safe('最高 '+(r.high==null?'待報':fmt(r.high)+' 度')+'，最低 '+(r.low==null?'待報':fmt(r.low)+' 度'))+'"><strong>'+high+'</strong><span>'+low+'</span><small>°C</small></div><span class="forecast-temp-label">最高 / 最低</span><p class="forecast-weather">'+safe(r.weather)+'</p><dl class="forecast-details"><div><dt>顯著降雨概率</dt><dd>'+safe(r.psr||'待報')+'</dd></div><div><dt>相對濕度</dt><dd>'+humidity+'</dd></div></dl><p class="forecast-wind">'+icon('wind')+'<span>'+safe(r.wind||'風向資料待報')+'</span></p></li>';
+ };
+ const empty=f.controller?'正在取得七天天氣預報…':rec?'已儲存的預報已過期，請按上方「更新」。':'暫無預報資料，請按上方「更新」。';
+ return '<section class="forecast-inline" aria-labelledby="forecastHeading" aria-busy="'+Boolean(f.controller)+'">'+heading+(days.length?'<ol class="forecast-track" tabindex="0" aria-label="全港七天天氣預報，左右捲動查看" aria-describedby="forecastHint">'+days.map(day).join('')+'</ol>'+(days.length<7?'<p class="forecast-note">目前有 '+days.length+' 天有效預報。</p>':''):'<p class="forecast-empty">'+empty+'</p>')+'</section>';
+}
+
 function weatherCard(){
  const keys=['temp','rh','forecast'];
  const stations=[...new Set([selectedStation,'Sha Tin','Wetland Park'].filter(x=>typeof x==='string'&&x))];
@@ -698,7 +713,7 @@ function weatherCard(){
   const stamps=t&&rh&&t.at===rh.at?hkDate(t.at):[(t?'氣溫 '+hkDate(t.at):''),(rh?'濕度 '+hkDate(rh.at):'')].filter(Boolean).join(' / ');
   return '<div class="station"><b>'+safe(id==='Wetland Park'?'天水圍':name)+'</b><small>'+safe(id==='Wetland Park'?'濕地公園站':id)+'</small><strong>'+(t?unit(fmt(t.value),'°C'):'<span class="fine">氣溫待報</span>')+'</strong><span class="rh">'+icon('drop')+(rh?fmt(rh.value)+'%':'濕度待報')+'</span><time>'+safe(stamps||'暫無本站讀數')+'</time></div>';
  }).join('');
- return card('香港分區天氣','weather','<div class="station-grid">'+rows+'</div><div class="card-foot">'+button('station','搜尋地區','search','textbtn')+button('forecast','全港七天預報','calendar','textbtn')+'</div><div class="data-state">'+safe(statusText(keys))+'</div>'+importLink(keys),{id:'feed-hk',cls:'hk',sub:'香港天文台 · 測站觀測 · 香港時間',action:feedButton(keys,'refreshHK')});
+ return card('香港分區天氣','weather','<div class="station-grid">'+rows+'</div>'+forecastStrip()+'<div class="card-foot">'+button('station','搜尋地區','search','textbtn')+'</div><div class="data-state" role="status">'+safe(statusText(keys))+'</div>'+importLink(keys),{id:'feed-hk',cls:'hk',sub:'香港天文台 · 測站觀測 · 香港時間',action:feedButton(keys,'refreshHK')});
 }
 function compositionCard(p){
  const cols=p.id==='mercury',bars=['#96d9cb','#8bb6d5','#b3acd0','#d4ad91'];
@@ -760,7 +775,10 @@ function updateFeedCards(){
  if(route.viewer)return;
  const builders={'feed-hk':weatherCard,'feed-kp':kpCard,'feed-flares':flareCard,'feed-rover':roverCard};
  for(const [id,builder] of Object.entries(builders)){const el=$(id);if(!el)continue;const act=el.contains(document.activeElement)?document.activeElement.dataset.act:null;
-  el.outerHTML=builder();if(act)$(id).querySelector('[data-act="'+act+'"]')?.focus({preventScroll:true})}
+  const track=el.querySelector('.forecast-track'),scroll=track?.scrollLeft||0,trackFocused=track===document.activeElement;
+  el.outerHTML=builder();const next=$(id),nextTrack=next.querySelector('.forecast-track');
+  if(nextTrack){nextTrack.scrollLeft=scroll;if(trackFocused)nextTrack.focus({preventScroll:true})}
+  if(act)next.querySelector('[data-act="'+act+'"]')?.focus({preventScroll:true})}
 }
 function ensureRibbon(){
  if($('ribbon').childElementCount!==9)$('ribbon').innerHTML=BODIES.map((p,i)=>'<button class="bodychip" data-body="'+i+'" aria-label="觀測'+safe(p.name)+'">'+portrait(p)+'<span>'+safe(p.name)+'</span></button>').join('');
@@ -1052,7 +1070,7 @@ window.addEventListener('pagehide',()=>foreground(false));window.addEventListene
 motion.addEventListener?.('change',()=>{scene.playing=!motion.matches;orbitState.playing=!motion.matches;scene.blend=null;glass.velocity=glass.shear=0;updateViewerUI();if(route.page==='orbit')updateOrbitPanel();wakeOrbit();invalidateScene()});
 document.addEventListener('fullscreenchange',()=>{document.querySelector('.fullbutton').innerHTML=icon(document.fullscreenElement?'collapse':'expand');sizeScene()});
 let scrollFrame=0;window.addEventListener('scroll',()=>{if(!scrollFrame)scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;updateCompact()})},{passive:true});
-setInterval(()=>{if(document.hidden)return;setClock();const today=hkDate(Date.now()).slice(0,10);if(today!==lastToday){lastToday=today;if(route.sheets.at(-1)==='forecast')refreshFeedSheet('forecast')}},15000);
+setInterval(()=>{if(document.hidden)return;setClock();const today=hkDate(Date.now()).slice(0,10);if(today!==lastToday){lastToday=today;if(route.page==='home')updateFeedCards();if(route.sheets.at(-1)==='forecast')refreshFeedSheet('forecast')}},15000);
 DATA.refs.diameters=['NASA · Planetary Fact Sheet (Metric)','https://nssdc.gsfc.nasa.gov/planetary/factsheet/'];
 initScene();installSceneInput();listenSwipe();applyRoute(route,true);setClock();if(!document.hidden)refreshHK();
 
