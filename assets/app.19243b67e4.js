@@ -774,12 +774,27 @@ function warningBody(code){
  const m=WX.warning(w),detail=observations.warningDetails.value?.find(r=>r.group===w.group&&r.code===w.code&&r.updated>=(w.issued||0)),detailFresh=liveFeed('warningDetails');
  return '<div class="weather-detail tone-'+m.tone+'"><div class="warning-detail-hero"><span class="warning-emblem">'+WX.symbol(m.kind,true)+'<span class="warning-badge">'+m.badge+'</span></span><div><span class="eyebrow">HONG KONG OBSERVATORY</span><h3>'+safe(m.label)+'</h3><p>'+safe(fresh?'現正生效':'上次記錄 · 現時狀態待確認')+'</p></div></div><dl class="warning-times">'+(w.issued?'<div><dt>發出</dt><dd>'+hkDate(w.issued)+' HKT</dd></div>':'')+'<div><dt>更新</dt><dd>'+hkDate(w.updated)+' HKT</dd></div>'+(w.expires?'<div><dt>有效至</dt><dd>'+hkDate(w.expires)+' HKT</dd></div>':'')+'</dl><div class="warning-bulletin"><h3>天文台警告內容</h3>'+(!fresh?'<p class="warning-caution">警告狀態待確認，請更新資料或查看天文台。</p>':'')+(detail?(!detailFresh?'<p class="warning-caution">以下為上次取得的內容。</p>':'')+detail.contents.map(p=>'<p>'+safe(p)+'</p>').join(''):'<p>詳細內容暫未取得，請查看天文台最新公布。</p>')+'</div>'+external('查看天文台最新警告','https://www.hko.gov.hk/tc/wservice/warning/warn.htm')+'<p class="detail-source">警告資料：香港天文台 · 動態圖示：本站設計</p></div>';
 }
-let weatherObserver=null;
+let weatherObserver=null,forecastEdgeObserver=null,forecastEdgeResizeBound=false;
+function updateForecastEdges(track){
+ const end=Math.max(0,track.scrollWidth-track.clientWidth),left=Math.max(0,Math.min(end,track.scrollLeft));
+ track.style.setProperty('--fade-left',Math.min(28,left)+'px');
+ track.style.setProperty('--fade-right',Math.min(28,end-left)+'px');
+}
+function observeForecastEdges(){
+ if(!forecastEdgeObserver&&'ResizeObserver' in window)forecastEdgeObserver=new ResizeObserver(entries=>entries.forEach(e=>updateForecastEdges(e.target)));
+ forecastEdgeObserver?.disconnect();
+ if(!forecastEdgeResizeBound&&!forecastEdgeObserver){window.addEventListener?.('resize',()=>document.querySelectorAll('.forecast-track').forEach(updateForecastEdges),{passive:true});forecastEdgeResizeBound=true}
+ document.querySelectorAll('.forecast-track').forEach(track=>{
+  if(!track.dataset.edgesBound){track.addEventListener('scroll',()=>updateForecastEdges(track),{passive:true});track.dataset.edgesBound='true'}
+  forecastEdgeObserver?.observe(track);updateForecastEdges(track);
+ });
+}
 function observeWeatherMotion(){
+ observeForecastEdges();
  if(!('IntersectionObserver' in window))return;
  if(!weatherObserver)weatherObserver=new IntersectionObserver(entries=>{for(const e of entries)e.target.dataset.running=e.isIntersecting?'true':'false'},{rootMargin:'40px'});
  weatherObserver.disconnect();
- document.querySelectorAll('.wx-symbol').forEach(el=>{el.dataset.running='false';weatherObserver.observe(el)});
+ document.querySelectorAll('.wx-symbol,.warning-chip').forEach(el=>{el.dataset.running='false';weatherObserver.observe(el)});
 }
 function openWeatherDetail(name,element){
  if(element?.getBoundingClientRect){const r=element.getBoundingClientRect();$('sheet').style.setProperty('--weather-origin',Math.round(r.top+r.height/2<innerHeight/2?-24:24)+'px')}

@@ -64,3 +64,67 @@ body.viewing{overflow:hidden}#stage.viewing{position:fixed;inset:0;width:100%;he
 #sheet[data-weather=true]{width:100%;max-height:90dvh;max-width:100%;margin:auto 0 0;border-radius:26px 26px 0 0;border-bottom:0;--weather-origin:40px!important}#sheet[data-weather=true] .sheet-header{padding:16px 18px 12px}#sheet[data-weather=true] .sheet-body{padding:0 18px max(22px,env(safe-area-inset-bottom))}#sheet[data-weather=true] .sheet-header h2{font-size:20px}.day-selector{gap:4px}.day-selector button{min-height:56px}.weather-detail-hero{gap:12px;padding:16px 0 10px;justify-content:flex-start}.detail-weather-art{width:110px;height:110px}.weather-detail-hero h3{font-size:22px}.detail-temps strong{font-size:38px}.detail-temps>span{font-size:28px}.weather-detail-hero .eyebrow{font-size:12px}.weather-metrics{gap:9px}.weather-metrics>div{padding:13px}.weather-metrics dt{font-size:14px;gap:6px}.warning-detail-hero{gap:14px}.warning-detail-hero>.warning-emblem{width:85px;height:92px}.warning-detail-hero .wx-symbol{width:80px;height:80px}.warning-detail-hero h3{font-size:20px}}
 @media(prefers-reduced-motion:reduce){.wx-symbol *{animation:none!important}.forecast-tile,.warning-chip,.current-weather,.day-selector button{transition:none!important}#sheet[data-weather=true][open],#sheet[data-weather=true]::backdrop,#sheet.weather-closing::backdrop{animation:none!important}}
 @media(max-width:600px){#sheet[data-weather=true] .sheet-wrap{max-height:calc(90dvh - 1px)}}
+
+/* Fade only the edges that have more forecast content beyond them. */
+.forecast-track{padding-inline:4px;scroll-padding-inline:4px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--fade-left,0px),#000 calc(100% - var(--fade-right,0px)),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--fade-left,0px),#000 calc(100% - var(--fade-right,0px)),transparent)}
+
+/* More expressive warning motion; labels and official signal badges stay still. */
+.warning-chip{position:relative;isolation:isolate;overflow:hidden}
+.warning-chip>*{position:relative;z-index:1}
+.warning-chip:before{content:'';position:absolute;inset:-30%;z-index:0;pointer-events:none;background:linear-gradient(110deg,transparent 35%,rgba(var(--warning-rgb),.15) 50%,transparent 65%);animation:warning-sheen 5.5s ease-in-out infinite}
+.warning-chip:after{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(var(--warning-rgb),.65),inset 0 0 20px rgba(var(--warning-rgb),.13);animation:warning-rim 3.6s ease-in-out infinite}
+.warning-chip .warning-emblem{width:70px;height:70px}
+.warning-chip .warning-emblem .wx-symbol{width:64px;height:64px}
+.warning-badge{z-index:2}
+.wx-warning .wx-alert-aura{transform-origin:50px 50px;animation:warning-aura 2.8s ease-in-out infinite}
+.wx-warning .wx-flame{animation:warning-flame 1.25s ease-in-out infinite}
+.wx-warning .wx-flame-core{animation:warning-flame-core .95s ease-in-out -.3s infinite}
+.wx-ember{animation:warning-particle 1.9s ease-out infinite}
+.wx-downpour{animation:warning-downpour .9s linear infinite}
+.wx-splash{transform-box:fill-box!important;transform-origin:center;animation:warning-splash 1.2s ease-out infinite;stroke-width:1.5}
+.wx-warning .wx-rain{animation-duration:.85s}
+.wx-warning .wx-cloud{animation:warning-cloud 2.8s ease-in-out infinite}
+.wx-warning .wx-bolt{animation:warning-lightning 3.8s ease-in-out infinite;transform-origin:50px 70px}
+.wx-warning .wx-cyclone{animation-duration:3.2s}
+.wx-storm-orbit{transform-origin:50px 49px;animation:wx-rotate 5.2s linear reverse infinite}
+.wx-storm-eye{transform-origin:50px 49px;animation:warning-aura 1.8s ease-in-out infinite}
+.wx-warning .wx-wind{animation:warning-wind 1.9s ease-in-out infinite}
+.wx-gust-trail{animation:warning-gust 1.5s ease-out infinite}
+.wx-heat-trail{animation:warning-heat 2.3s ease-in-out infinite}
+.wx-warning .wx-rays{animation-duration:8s}
+.wx-warning .wx-mercury{animation:warning-mercury 2.6s ease-in-out infinite;transform-origin:50px 66px}
+.wx-warning .wx-snow{animation:warning-snow 6s ease-in-out infinite}
+.wx-ice-mote{animation:warning-particle 3.2s ease-in-out infinite}
+.wx-warning .wx-waves{animation:warning-waves 1.8s ease-in-out infinite;transform-origin:50px 74px}
+.wx-warning .wx-wave-crest{animation:warning-surge 2.2s ease-in-out infinite;transform-origin:50px 70px}
+.wx-foam{animation:warning-particle 1.9s ease-out infinite}
+.wx-tide{transform-origin:50px 88px;animation:warning-splash 2.2s ease-out infinite}
+.wx-warning .wx-rocks{animation:none}
+.wx-warning .wx-rocks path{animation:warning-rockfall 1.9s ease-in infinite}
+.wx-warning .wx-rocks path:nth-child(2){animation-delay:-.63s}.wx-warning .wx-rocks path:nth-child(3){animation-delay:-1.26s}
+.wx-debris{animation:warning-particle 2s ease-in infinite}
+.wx-alert-ring{transform-origin:50px 48px;animation:warning-aura 2.8s ease-in-out infinite}
+@keyframes warning-sheen{0%,15%{transform:translateX(-75%);opacity:0}35%{opacity:.9}65%{opacity:.7}85%,100%{transform:translateX(75%);opacity:0}}
+@keyframes warning-rim{0%,100%{opacity:.25}50%{opacity:.85}}
+@keyframes warning-aura{0%,100%{transform:scale(.82);opacity:.45}50%{transform:scale(1.12);opacity:1}}
+@keyframes warning-flame{0%,100%{scale:.96 .95;rotate:-5deg}28%{scale:1.05 1.12;rotate:4deg}55%{scale:.91 1.18;rotate:-3deg}78%{scale:1.03 1.02;rotate:6deg}}
+@keyframes warning-flame-core{0%,100%{scale:.9 .91;rotate:5deg;opacity:.8}50%{scale:1.08 1.19;rotate:-7deg;opacity:1}}
+@keyframes warning-particle{0%{translate:0 0;opacity:0}18%{opacity:1}68%{opacity:.85}100%{translate:var(--dx) var(--dy);opacity:0}}
+@keyframes warning-downpour{0%{translate:3px -9px;opacity:0}18%{opacity:.9}70%{opacity:.75}100%{translate:-4px 9px;opacity:0}}
+@keyframes warning-splash{0%{scale:.35 .7;opacity:0}30%{opacity:.7}100%{scale:1.18 1;opacity:0}}
+@keyframes warning-cloud{0%,100%{translate:-3px 0;rotate:-2deg}50%{translate:4px -2px;rotate:2deg}}
+@keyframes warning-lightning{0%,23%,68%,100%{opacity:.35;scale:.92}32%,46%{opacity:1;scale:1.17}56%{opacity:.75;scale:1.05}}
+@keyframes warning-wind{0%,100%{translate:-5px 1px}50%{translate:6px -1px}}
+@keyframes warning-gust{0%{translate:-9px 0;opacity:0}24%{opacity:.7}100%{translate:43px 0;opacity:0}}
+@keyframes warning-heat{0%,100%{translate:-2px 6px;opacity:.25}50%{translate:3px -7px;opacity:.85}}
+@keyframes warning-mercury{0%,100%{scale:1 .75;opacity:.6}50%{scale:1 1.08;opacity:1}}
+@keyframes warning-snow{0%,100%{rotate:-16deg;scale:.93}50%{rotate:16deg;scale:1.06}}
+@keyframes warning-waves{0%,100%{translate:-5px 1px;scale:1 .9}50%{translate:5px -2px;scale:1 1.13}}
+@keyframes warning-surge{0%,100%{translate:-3px 3px;rotate:-4deg}50%{translate:3px -5px;rotate:4deg}}
+@keyframes warning-rockfall{0%{translate:-4px -6px;opacity:0}15%{opacity:1}75%{opacity:.95}100%{translate:9px 13px;opacity:0}}
+.warning-chip[data-running=false]:before,.warning-chip[data-running=false]:after,.weather-paused .warning-chip:before,.weather-paused .warning-chip:after,body.has-sheet .hk .warning-chip:before,body.has-sheet .hk .warning-chip:after{animation-play-state:paused!important}
+.warning-region[data-live=false] .wx-warning *{animation-play-state:paused!important}
+.warning-region[data-live=false] .warning-chip:before,.warning-region[data-live=false] .warning-chip:after{animation:none;opacity:.25}
+@media(max-width:600px){.warning-chip .warning-emblem{width:62px;height:64px}.warning-chip .warning-emblem .wx-symbol{width:58px;height:58px}}
+@media(prefers-reduced-motion:reduce){.warning-chip:before,.warning-chip:after{animation:none!important;opacity:.35}}
+@media(forced-colors:active){.forecast-track{-webkit-mask-image:none;mask-image:none}.warning-chip:before,.warning-chip:after,.wx-alert-aura{display:none}}
