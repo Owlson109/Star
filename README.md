@@ -19,3 +19,7 @@ Images load when requested by the view. High-resolution textures are requested f
 ## Local preview
 
 Run `python3 -m http.server 8765` in this directory and open `http://localhost:8765/`. Serve the entire directory over HTTP rather than opening the HTML alone.
+
+## App icons
+
+`manifest.webmanifest` provides standalone launch metadata and regular / maskable PNG icons. The original artwork is preserved in `assets/icons/source.png`. Run `bash tools/build-icons.sh` with ImageMagick installed to reproduce the exports. The Android maskable variant includes padding so the main planet and orbit remain within the 40% radius safe circle. No service worker or background weather task is added.
