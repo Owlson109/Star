@@ -133,7 +133,7 @@ body.viewing .cosmos-backdrop{visibility:hidden}
 @media(max-width:600px){.tabs{padding:4px;margin-top:7px;border:1px solid #c0e6ef22;border-radius:28px;background:#beddef08}.tabs button{min-height:31px}.ribbon{border-radius:16px}.cosmos-spark:nth-of-type(n+7){display:none}}
 @media(prefers-reduced-motion:reduce){.cosmos-spark{animation:none!important;opacity:.5}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.card,.card.hk,.moon-shell{background:linear-gradient(135deg,#253e53ec,#0d2034f5)}#mast:before{background:#0b1b2ef2}#sheet,#sheet[data-weather=true]{background:linear-gradient(135deg,#243d51fa,#102035fc)}}
-/* Keep mobile modal text on a stationary layer when the browser opens the dialog. */
+/* Reveal the mobile weather surface without translating, scaling or fading text. */
 @media (max-width:760px) {
   #sheet[data-weather=true] {
     background:radial-gradient(ellipse at 8% 0,#d4f5ff18,transparent 57%),linear-gradient(140deg,#132b40,#0b1b31);
@@ -141,8 +141,22 @@ body.viewing .cosmos-backdrop{visibility:hidden}
     backdrop-filter:none;
   }
   #sheet[data-weather=true][open] {animation:none}
+  #sheet[data-weather=true].weather-sheet-reveal {
+    --weather-sheet-corners:22px;
+    clip-path:inset(0 round var(--weather-sheet-corners));
+  }
+  #sheet[data-weather=true].weather-sheet-reveal[open] {
+    animation:weather-sheet-uncover .32s cubic-bezier(.22,.72,.25,1);
+  }
   #sheet[data-weather=true]::backdrop,
   #sheet[data-weather=true].weather-closing::backdrop {animation:none}
+}
+@media (max-width:600px) {
+  #sheet[data-weather=true].weather-sheet-reveal {--weather-sheet-corners:26px 26px 0 0}
+}
+@keyframes weather-sheet-uncover {
+  from {clip-path:inset(100% 0 0 round var(--weather-sheet-corners))}
+  to {clip-path:inset(0 round var(--weather-sheet-corners))}
 }
 @media(prefers-reduced-transparency:reduce){#mast:before,.card,.card.hk,.moon-shell,#sheet,#sheet[data-weather=true]{-webkit-backdrop-filter:none;backdrop-filter:none;background:#122337}.cosmos-backdrop{opacity:.45}}
 @media(forced-colors:active){.cosmos-backdrop,#mast:before{display:none}.card:before,.moon-shell:before,#stage:not(.viewing):after{display:none}.card,.card.hk,.moon-shell,#mast,#sheet,#sheet[data-weather=true]{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}}

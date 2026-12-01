@@ -62,6 +62,18 @@ ctx.route.page='observations';ctx.renderCards(3);assert.equal(cards.innerHTML,'w
 ctx.route.page='home';ctx.renderCards(3);assert(!cards.innerHTML.includes('weatherCard'));assert(cards.innerHTML.includes('compositionCard'));
 ctx.mobileObservations.matches=false;ctx.renderCards(3);assert(cards.innerHTML.includes('weatherCard'));assert(cards.innerHTML.includes('dynamicsCard'));
 console.log('PASS: mobile weather-only page, Earth facts restored, desktop retains both');
+{
+ const cueProgress=[];
+ const pullContext=vm.createContext({
+  layerTransition:false,layerPull:0,route:{page:'observations'},motion:{matches:false},
+  layerCue:(text,progress)=>cueProgress.push(progress),fadeLayerCue(){},
+  $(){assert.fail('A short observation pull must not touch the page or its animation')}
+ });
+ vm.runInContext(code.slice(code.indexOf('function paintLayerPull('),code.indexOf('function cancelLayerTransition(')),pullContext);
+ vm.runInContext("paintLayerPull('observations',42);resetLayerPull()",pullContext);
+ assert.deepEqual(cueProgress,[42]);
+ assert.equal(pullContext.layerPull,0);
+}
 (async()=>{
  let changes=0,animations=[];
  const el={style:{removeProperty(){}},animate(frames,options){animations.push({frames,options});return{finished:Promise.resolve(),cancel(){}}}};
@@ -70,7 +82,7 @@ console.log('PASS: mobile weather-only page, Earth facts restored, desktop retai
  ctx.route.page='home';const first=ctx.switchObservationLayer('observations');await ctx.switchObservationLayer('observations');await first;
  assert.equal(changes,1);assert.equal(animations.length,2);assert.equal(ctx.layerTransition,false);assert.equal(animations[0].frames[0].transform,'translateY(30px)');
  ctx.motion.matches=true;await ctx.switchObservationLayer('home');assert.equal(changes,2);assert.equal(animations.length,2);
- ctx.motion.matches=false;ctx.route.page='observations';ctx.layerPull=40;await ctx.switchObservationLayer('home');assert.equal(animations[2].frames[1].transform,'translateY(100px)');
+ ctx.motion.matches=false;ctx.route.page='observations';ctx.layerPull=40;await ctx.switchObservationLayer('home');assert.equal(animations[2].frames[0].transform,'translateY(0px)');assert.equal(animations[2].frames[1].transform,'translateY(100px)');
  console.log('PASS: outgoing/incoming sequence, drag continuity and direction, duplicate transition guard, reduced motion');
 })().catch(e=>{console.error(e);process.exitCode=1});
 {

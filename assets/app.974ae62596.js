@@ -1062,7 +1062,9 @@ function renderSheet(prev=[]){
  if(sheetExitAnimation){sheetExitAnimation.cancel();sheetExitAnimation=null}dialog.classList.remove('weather-closing');
  const wasOpen=dialog.open;if(!wasOpen){sheetFocus=document.activeElement;const d=sheetFocus?.dataset;sheetFocusSelector=d?.day?'[data-day="'+d.day+'"]':d?.warning?'[data-warning="'+d.warning+'"]':d?.act?'[data-act="'+d.act+'"]':null;savedSheetScroll.clear()}
  const [kind,id]=top.split(':');let title='',kicker='',body='';
- dialog.dataset.weather=String(['day','warning','currentWeather'].includes(kind));
+ const revealWeather=kind==='day'||kind==='currentWeather';
+ dialog.dataset.weather=String(revealWeather||kind==='warning');
+ dialog.classList.toggle('weather-sheet-reveal',revealWeather);
  if(kind==='catalog'){title='天體列表';kicker='CELESTIAL CATALOGUE';body=catalogMarkup()}
  else if(kind==='sources'){title='資料及影像來源';kicker='REFERENCES';body=renderSourceList()}
  else if(kind==='station'){title='搜尋香港觀測站';kicker='HONG KONG OBSERVATORY';body='<label class="search">'+icon('search')+'<input id="stationSearch" autocomplete="off" type="search" placeholder="地名、測站或英文名稱" aria-label="搜尋觀測站" value="'+safe(stationQuery)+'"></label><div class="stationlist" id="stationList">'+stationResults()+'</div>'}
@@ -1093,7 +1095,10 @@ function renderSheet(prev=[]){
   animateForecastDay(sheetBody,previous.slice(4),id);
  }else if(document.activeElement!==closeButton)closeButton.focus({preventScroll:true});
  // Let the first paint or date transition settle before late feed results change the text.
- if(dialog.dataset.weather==='true'&&(!wasOpen||dateChanged))sheetContentSettlesAt=performance.now()+(!wasOpen&&!mobileObservations.matches?460:240);
+ if(dialog.dataset.weather==='true'&&(!wasOpen||dateChanged)){
+  const settleTime=wasOpen?240:mobileObservations.matches?(revealWeather?320:240):460;
+  sheetContentSettlesAt=performance.now()+settleTime;
+ }
  observeWeatherMotion();
 }
 function refreshFeedSheet(top){
@@ -1323,13 +1328,24 @@ function layerCue(text,progress){
 function paintLayerPull(page,dy){
  if(layerTransition||motion.matches)return;
  layerPull=Math.sign(dy)*Math.min(110,Math.abs(dy)*.52);
- const el=$(page);el.style.transform='translate3d(0,'+layerPull+'px,0)';el.style.willChange='transform';
+ // Keep weather cards in place until the gesture actually commits to a page switch.
+ if(page==='home'){
+  const el=$(page);
+  el.style.transform='translate3d(0,'+layerPull+'px,0)';
+  el.style.willChange='transform';
+ }
  layerCue(Math.abs(dy)>=72?'放手切換頁面':page==='home'?'下拉開啟觀測數據':dy>0?'下拉返回行星頁':'繼續上滑返回行星頁',dy);
 }
 function resetLayerPull(){
- const el=$(route.page),from=layerPull;layerPull=0;fadeLayerCue(0);
- el.style.removeProperty('transform');el.style.removeProperty('will-change');
- if(from&&!motion.matches)el.animate?.([{transform:'translateY('+from+'px)'},{transform:'translateY(0)'}],{duration:340,easing:'cubic-bezier(.16,1,.3,1)'});
+ const from=layerPull;
+ if(!from)return;
+ layerPull=0;
+ fadeLayerCue(0);
+ if(route.page!=='home')return;
+ const el=$('home');
+ el.style.removeProperty('transform');
+ el.style.removeProperty('will-change');
+ if(!motion.matches)el.animate?.([{transform:'translateY('+from+'px)'},{transform:'translateY(0)'}],{duration:340,easing:'cubic-bezier(.16,1,.3,1)'});
 }
 function cancelLayerTransition(){
  layerToken++;layerAnimation?.cancel();layerAnimation=null;layerTransition=false;
@@ -1344,7 +1360,8 @@ async function switchObservationLayer(page){
  layerTransition=true;document.body.classList.add('layer-switching');
  layerCue(page==='observations'?'地球觀測數據':'返回行星頁',72);
  try{
-  layerAnimation=out.animate([{transform:'translateY('+layerPull+'px)',opacity:1},{transform:'translateY('+(direction*100)+'px)',opacity:0}],{duration:220,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});
+  const startOffset=origin==='home'?layerPull:0;
+  layerAnimation=out.animate([{transform:'translateY('+startOffset+'px)',opacity:1},{transform:'translateY('+(direction*100)+'px)',opacity:0}],{duration:220,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});
   await layerAnimation.finished;
   if(token!==layerToken)return;
   layerAnimation.cancel();out.style.removeProperty('transform');out.style.removeProperty('will-change');layerPull=0;
