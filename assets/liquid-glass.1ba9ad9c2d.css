@@ -119,3 +119,7 @@ body.viewing .cosmos-backdrop{visibility:hidden}
 @media(prefers-reduced-motion:reduce){.layer-cue{display:none}}
 
 .layer-switching main>footer{visibility:hidden}
+
+.layer-cue{opacity:1;transition:opacity .42s ease,translate .42s ease}
+.layer-cue.is-fading{opacity:0;translate:0 8px}
+@media(prefers-reduced-motion:reduce){.layer-cue{transition:none}}

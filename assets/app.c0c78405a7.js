@@ -865,10 +865,11 @@ function solarImageCard(){
 }
 function renderCards(body=route.body){
  const p=BODIES[body];
+ if(route.page==='observations'){$('cards').innerHTML=weatherCard();return}
  if(!body){$('cards').innerHTML=flareCard()+kpCard()+solarImageCard();return}
  const earth=body===3, mars=body===4;
  const thermal=tempCard(p),wind=windCard(p),pressure=pressureCard(p);
- $('cards').innerHTML=earth?weatherCard()+compositionCard(p)+thermal+wind+pressure+missionCard(p)+dynamicsCard(p):
+ $('cards').innerHTML=earth?(mobileObservations.matches?'':weatherCard())+compositionCard(p)+thermal+wind+pressure+missionCard(p)+dynamicsCard(p):
  compositionCard(p)+missionCard(p)+thermal+wind+pressure+(mars?roverCard():'')+dynamicsCard(p);
 }
 function updateFeedCards(){
@@ -1183,13 +1184,17 @@ function syncObservationLayout(){
  const separate=mobileObservations.matches,open=route.page==='observations';
  const data=$('observationData'),slot=open?$('observationSlot'):$('home');
  if(data.parentElement!==slot)slot.append(data);
- data.hidden=separate&&!open&&route.body===3;
+ data.hidden=false;
  $('observationEntry').hidden=!separate;
  document.body.classList.toggle('observations-open',open);
 }
-let layerTransition=false,layerAnimation=null,layerToken=0,layerPull=0;
+let layerTransition=false,layerAnimation=null,layerToken=0,layerPull=0,layerCueTimer=0;
+function fadeLayerCue(delay=180){
+ clearTimeout(layerCueTimer);
+ layerCueTimer=setTimeout(()=>{const cue=$('layerCue');cue.classList.add('is-fading');layerCueTimer=setTimeout(()=>{cue.hidden=true},420)},delay);
+}
 function layerCue(text,progress){
- const cue=$('layerCue');cue.textContent=text;cue.hidden=false;
+ clearTimeout(layerCueTimer);const cue=$('layerCue');cue.classList.remove('is-fading');cue.textContent=text;cue.hidden=false;fadeLayerCue(1600);
  cue.style.setProperty('--progress',String(Math.min(1,Math.abs(progress)/72)));
 }
 function paintLayerPull(page,dy){
@@ -1199,7 +1204,7 @@ function paintLayerPull(page,dy){
  layerCue(Math.abs(dy)>=72?'放手切換頁面':page==='home'?'下拉開啟觀測數據':'繼續滑動返回行星',dy);
 }
 function resetLayerPull(){
- const el=$(route.page),from=layerPull;layerPull=0;$('layerCue').hidden=true;
+ const el=$(route.page),from=layerPull;layerPull=0;fadeLayerCue(0);
  el.style.removeProperty('transform');el.style.removeProperty('will-change');
  if(from&&!motion.matches)el.animate?.([{transform:'translateY('+from+'px)'},{transform:'translateY(0)'}],{duration:340,easing:'cubic-bezier(.16,1,.3,1)'});
 }
@@ -1207,7 +1212,7 @@ function cancelLayerTransition(){
  layerToken++;layerAnimation?.cancel();layerAnimation=null;layerTransition=false;
  document.body.classList.remove('layer-switching');
  for(const id of ['home','observations']){$(id).style.removeProperty('transform');$(id).style.removeProperty('will-change')}
- layerPull=0;$('layerCue').hidden=true;
+ layerPull=0;clearTimeout(layerCueTimer);$('layerCue').hidden=true;
 }
 async function switchObservationLayer(page){
  if(layerTransition)return;
@@ -1225,7 +1230,7 @@ async function switchObservationLayer(page){
   layerAnimation=incoming.animate([{transform:'translateY('+(-direction*distance)+'px)',opacity:.15},{transform:'translateY('+(direction*5)+'px)',opacity:1,offset:.8},{transform:'translateY(0)',opacity:1}],{duration:560,easing:'cubic-bezier(.16,1,.3,1)'});
   await layerAnimation.finished;
  }catch{/* A back navigation or resize can cancel the active animation. */}
- finally{if(token===layerToken){layerAnimation=null;layerTransition=false;document.body.classList.remove('layer-switching');$('layerCue').hidden=true}}
+ finally{if(token===layerToken){layerAnimation=null;layerTransition=false;document.body.classList.remove('layer-switching');fadeLayerCue()}}
 }
 function openObservations(){
  if(!mobileObservations.matches||route.viewer||route.sheets.length||route.page!=='home'||layerTransition)return;
@@ -1241,35 +1246,35 @@ function observationGesture(dx,dy){
  return dy>0?1:-1;
 }
 function installObservationGestures(){
- let start=null,returnArmed=false,bottomTimer=0;
+ let start=null,lastScrollAt=-Infinity,wheelAt=-Infinity,wheelReady=false,wheelDistance=0;
+ const atBottom=()=>window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-6;
  const blocked=target=>target.closest(route.page==='observations'?'input,select,textarea,dialog':'#lens,.ribbon,button:not(#globeHit),a,input,select,textarea,dialog');
- const checkBottom=()=>{
-  clearTimeout(bottomTimer);
-  bottomTimer=setTimeout(()=>{
-   if(returnArmed&&route.page==='observations'&&!route.sheets.length&&window.scrollY>80&&window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-6){returnArmed=false;closeObservations()}
-  },180);
- };
  document.addEventListener('touchstart',e=>{
-  returnArmed=false;clearTimeout(bottomTimer);
   if(layerTransition||!mobileObservations.matches||route.viewer||route.sheets.length||e.touches.length!==1||blocked(e.target)){start=null;return}
-  const t=e.touches[0];start={x:t.clientX,y:t.clientY,top:window.scrollY<=1,bottom:window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-6,page:route.page,dy:0};
+  const t=e.touches[0];start={x:t.clientX,y:t.clientY,top:window.scrollY<=1,bottom:atBottom()&&Date.now()-lastScrollAt>180,page:route.page,dy:0};
  },{passive:true});
  document.addEventListener('touchmove',e=>{
   if(!start||e.touches.length!==1){start=null;resetLayerPull();return}
   const t=e.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,axis=observationGesture(dx,dy);start.dy=dy;start.axis=axis;
   if(start.page==='home'&&start.top&&axis===1){if(e.cancelable)e.preventDefault();swipe=null;travel=0;paintLayerPull('home',dy)}
-  if(start.page==='observations'){returnArmed=axis===-1;if(start.bottom&&axis===-1){if(e.cancelable)e.preventDefault();paintLayerPull('observations',dy)}}
+  if(start.page==='observations'&&start.bottom&&axis===-1){if(e.cancelable)e.preventDefault();paintLayerPull('observations',dy)}
  },{passive:false});
  document.addEventListener('touchend',()=>{
   if(start?.page==='home'&&start.top&&start.axis===1&&start.dy>72)openObservations();
-  else if(start?.page==='observations'&&start.bottom&&start.axis===-1&&start.dy<-72){returnArmed=false;closeObservations()}
+  else if(start?.page==='observations'&&start.bottom&&start.axis===-1&&start.dy<-72)closeObservations();
   else resetLayerPull();
-  start=null;if(returnArmed)checkBottom();
+  start=null;
  },{passive:true});
- document.addEventListener('touchcancel',()=>{start=null;returnArmed=false;clearTimeout(bottomTimer);resetLayerPull()},{passive:true});
- window.addEventListener('scroll',()=>{if(returnArmed)checkBottom()},{passive:true});
- // Trackpad / mouse scrolling is supported on narrow windows too.
- window.addEventListener('wheel',e=>{if(route.page==='observations'&&!route.sheets.length&&!blocked(e.target)&&e.deltaY>Math.abs(e.deltaX)){returnArmed=true;checkBottom()}},{passive:true});
+ document.addEventListener('touchcancel',()=>{start=null;resetLayerPull()},{passive:true});
+ // Reaching the bottom never navigates. Only a new gesture after settling can exit.
+ window.addEventListener('scroll',()=>{lastScrollAt=Date.now()},{passive:true});
+ window.addEventListener('wheel',e=>{
+  const now=Date.now(),fresh=now-wheelAt>300;wheelAt=now;
+  if(fresh){wheelReady=atBottom()&&now-lastScrollAt>180;wheelDistance=0}
+  if(layerTransition||!mobileObservations.matches||route.page!=='observations'||route.sheets.length||blocked(e.target))return;
+  if(e.deltaY<=Math.abs(e.deltaX)){wheelReady=false;return}
+  if(wheelReady){if(e.cancelable)e.preventDefault();wheelDistance+=e.deltaY;if(wheelDistance>90){wheelReady=false;closeObservations()}}
+ },{passive:false});
  mobileObservations.addEventListener('change',()=>{
   cancelLayerTransition();
   if(!mobileObservations.matches&&route.page==='observations')change({page:'home',body:3},false);
