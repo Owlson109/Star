@@ -17,11 +17,43 @@ body{isolation:isolate;background:transparent}
   to {transform:translate3d(.5%, -.4%, 0);opacity:.53}
 }
 .weather-paused .cosmos-galaxy, body.has-sheet .cosmos-galaxy {animation-play-state:paused}
-@media (max-width:760px) {
-  .cosmos-galaxy {background-position:54% center;animation-name:galaxy-glow;animation-duration:18s;opacity:.52}
-  @keyframes galaxy-glow {from {opacity:.38} to {opacity:.68}}
+@media (max-width:760px), (hover:none) and (pointer:coarse) {
+  /* Keep cover cropping fixed as mobile browser controls expand and collapse. */
+  .cosmos-backdrop {
+    bottom:auto;
+    height:100vh;
+    height:100lvh;
+  }
+  .cosmos-galaxy {
+    inset:0;
+    background-position:54% center;
+    opacity:.56;
+    animation:galaxy-breath 28s ease-in-out infinite;
+  }
+  .cosmos-galaxy::after {
+    content:'';
+    position:absolute;
+    inset:0;
+    background:radial-gradient(ellipse at 64% 35%,#83a6ed24,transparent 52%),
+      radial-gradient(ellipse at 30% 68%,#73c7d018,transparent 49%);
+    opacity:.35;
+    animation:galaxy-halo 36s ease-in-out infinite;
+  }
+  @keyframes galaxy-breath {
+    0%,100% {opacity:.50}
+    46% {opacity:.67}
+    72% {opacity:.57}
+  }
+  @keyframes galaxy-halo {
+    0%,100% {opacity:.24}
+    34% {opacity:.54}
+    71% {opacity:.33}
+  }
 }
-@media (prefers-reduced-motion:reduce) {.cosmos-galaxy {animation:none}}
+.weather-paused .cosmos-galaxy::after, body.has-sheet .cosmos-galaxy::after {animation-play-state:paused}
+@media (prefers-reduced-motion:reduce) {
+  .cosmos-galaxy, .cosmos-galaxy::after {animation:none}
+}
 
 .cosmos-stars{position:absolute;inset:0;background-image:var(--starfield);background-repeat:repeat;background-size:1440px 1080px;opacity:.9}
 .cosmos-spark{position:absolute;left:var(--x);top:var(--y);width:2px;height:2px;background:#e3f5ff;border-radius:50%;box-shadow:0 0 6px 2px #aad9ff42;opacity:.45;animation:cosmos-twinkle var(--duration,9s) ease-in-out var(--delay,0s) infinite}
