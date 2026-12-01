@@ -18,8 +18,8 @@ body{isolation:isolate;background:transparent}
 }
 .weather-paused .cosmos-galaxy, body.has-sheet .cosmos-galaxy {animation-play-state:paused}
 @media (max-width:760px) {
-  .cosmos-galaxy {background-position:54% center;animation-name:galaxy-glow;opacity:.43}
-  @keyframes galaxy-glow {from {opacity:.39} to {opacity:.47}}
+  .cosmos-galaxy {background-position:54% center;animation-name:galaxy-glow;animation-duration:18s;opacity:.52}
+  @keyframes galaxy-glow {from {opacity:.38} to {opacity:.68}}
 }
 @media (prefers-reduced-motion:reduce) {.cosmos-galaxy {animation:none}}
 
@@ -89,7 +89,7 @@ body.viewing .cosmos-backdrop{visibility:hidden}
 #sheet[data-weather=true] .sheet-header .iconbutton{background:linear-gradient(135deg,#f1ffff1b,#b2cdeb08);border-color:#d6edf13b;box-shadow:inset 0 1px 0 #ffffff27}
 .notice{background:linear-gradient(130deg,#b5eee424,#bad0f30d),#0d2633d9;border-color:#b0e2d761;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 #fff3,0 8px 25px #0004}
 
-@media(max-width:760px){:root{--glass-blur:12px;--glass-fill:rgba(8,23,39,.62)}.cosmos-stars{opacity:.78}.ribbon{padding:7px;gap:6px}#mast:before{-webkit-backdrop-filter:blur(12px) saturate(135%);backdrop-filter:blur(12px) saturate(135%)}.card,.card.hk,.moon-shell{box-shadow:0 8px 22px #0002,inset 0 1px 0 #f2ffff32,inset 0 -1px 0 #b6e4f512}#sheet,#sheet[data-weather=true]{-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}}
+@media(max-width:760px){:root{--glass-blur:8px;--glass-fill:rgba(8,23,39,.53)}.cosmos-stars{opacity:.78}.ribbon{padding:7px;gap:6px}#mast:before{-webkit-backdrop-filter:blur(12px) saturate(135%);backdrop-filter:blur(12px) saturate(135%)}.card,.card.hk,.moon-shell{box-shadow:0 8px 22px #0002,inset 0 1px 0 #f2ffff32,inset 0 -1px 0 #b6e4f512}#sheet,#sheet[data-weather=true]{-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}}
 @media(max-width:600px){.tabs{padding:4px;margin-top:7px;border:1px solid #c0e6ef22;border-radius:28px;background:#beddef08}.tabs button{min-height:31px}.ribbon{border-radius:16px}.cosmos-spark:nth-of-type(n+7){display:none}}
 @media(prefers-reduced-motion:reduce){.cosmos-spark{animation:none!important;opacity:.5}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.card,.card.hk,.moon-shell{background:linear-gradient(135deg,#253e53ec,#0d2034f5)}#mast:before{background:#0b1b2ef2}#sheet,#sheet[data-weather=true]{background:linear-gradient(135deg,#243d51fa,#102035fc)}}
