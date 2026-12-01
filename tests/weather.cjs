@@ -4,7 +4,15 @@ const root=path.join(__dirname,'..'),index=fs.readFileSync(path.join(root,'index
 const asset=name=>fs.readFileSync(path.join(root,index.match(new RegExp('src="(assets/'+name+'[^"/]*\\.js)"'))[1]),'utf8');
 const js=asset('app.'),requests=[],frames=[],elements={};let now=Date.parse('2026-11-29T12:00:00Z'),failWarnings=false;
 const doc={hidden:false,activeElement:null,querySelectorAll:()=>[],getElementById:id=>elements[id]||null};
-function element(){const el={contains:n=>n===el.track,querySelector:s=>s==='.forecast-track'?el.track:null};el.track={dataset:{},scrollLeft:0,focus(){doc.activeElement=this}};Object.defineProperty(el,'outerHTML',{set(html){elements['feed-hk']=element();elements['feed-hk'].html=html}});return el;}
+function element(){
+ const el={contains:n=>n===el.track,querySelector:s=>s==='.forecast-track'?el.track:null,childNodes:[]};
+ el.track={dataset:{},scrollLeft:0,focus(){doc.activeElement=this}};
+ el.isEqualNode=()=>true;
+ Object.defineProperty(el,'outerHTML',{set(){throw Error('Weather card must stay mounted')}});
+ return el;
+}
+doc.createElement=()=>({content:{firstElementChild:{}},set innerHTML(html){this.markup=html}});
+
 const warn=(code='WFIRER',extra={})=>({name:'火災危險警告',code,actionCode:'ISSUE',issueTime:'2026-11-28T06:00:00+08:00',updateTime:'2026-11-28T06:00:00+08:00',...extra});
 const current={icon:[76],iconUpdateTime:'2026-11-29T18:00:00+08:00',updateTime:'2026-11-29T20:00:00+08:00'};
 const localWeather={forecastPeriod:'今晚及明日',forecastDesc:'測試天氣預測',outlook:'測試展望',updateTime:'2026-11-29T19:45:00+08:00'};
@@ -14,7 +22,7 @@ vm.runInContext(asset('catalog.'),ctx);vm.runInContext(asset('weather-ui'),ctx);
 vm.runInContext(js.slice(0,js.indexOf('// The scene is drawn')),ctx);
 vm.runInContext(js.slice(js.indexOf('const forecastDays='),js.indexOf('function compositionCard(')),ctx);
 vm.runInContext("const scene={viewer:false};const kpCard=()=>'',flareCard=()=>'',roverCard=()=>'';function refreshFeedSheet(){}",ctx);
-vm.runInContext(js.slice(js.indexOf('function updateFeedCards(){'),js.indexOf('function ensureRibbon(){')),ctx);
+vm.runInContext(js.slice(js.indexOf('function patchWeatherNode('),js.indexOf('function ensureRibbon(){')),ctx);
 const run=s=>vm.runInContext(s,ctx),parse=(k,data)=>{ctx.raw=JSON.stringify(data);return run(`parseFeed('${k}',raw)`)};
 const store=(k,data)=>{ctx.raw=JSON.stringify(data);run(`storeFeed('${k}',raw)`)};
 const ui=ctx.window.COSMIC_WEATHER;
@@ -27,6 +35,15 @@ run('updateScrollEdges(edgeTrack)');assert.equal(fades['--fade-left'],'0px');ass
 ctx.edgeTrack.scrollLeft=300;run('updateScrollEdges(edgeTrack)');assert.notEqual(fades['--fade-left'],'0px');assert.notEqual(fades['--fade-right'],'0px');
 ctx.edgeTrack.scrollLeft=710;run('updateScrollEdges(edgeTrack)');assert.equal(fades['--fade-right'],'0px','Last card remains fully visible, including elastic overscroll');
 ctx.edgeTrack.clientWidth=1000;run('updateScrollEdges(edgeTrack)');assert.equal(fades['--fade-left'],'0px');assert.equal(fades['--fade-right'],'0px','No fading when all dates fit');
+// Live updates preserve the DOM node for a reading and keep unchanged weather SVGs.
+ctx.reading={nodeName:'#text',nodeType:3,nodeValue:'20°',isEqualNode:()=>false};
+ctx.updatedReading={...ctx.reading,nodeValue:'21°'};
+run('patchWeatherNode(reading,updatedReading)');assert.equal(ctx.reading.nodeValue,'21°');
+let svgSwaps=0;
+const svg=(id,kind)=>({nodeName:'svg',nodeType:1,namespaceURI:'svg',matches:s=>s==='svg',isEqualNode:()=>false,getAttribute:()=>null,outerHTML:'<svg class="'+kind+'" id="cw-wx-'+id+'"></svg>',replaceWith(){svgSwaps++}});
+ctx.oldIcon=svg(1,'sun');ctx.sameIcon=svg(2,'sun');ctx.otherIcon=svg(3,'rain');
+run('patchWeatherNode(oldIcon,sameIcon)');assert.equal(svgSwaps,0);
+run('patchWeatherNode(oldIcon,otherIcon)');assert.equal(svgSwaps,1);
 const symbols=Object.keys(ui.conditions).map(c=>ui.symbol(ui.condition(c).kind)).join('');const ids=[...symbols.matchAll(/id="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length,'SVG gradients must be unique');
 let html=run('weatherCard()');assert.equal((html.match(/class="forecast-tile"/g)||[]).length,7);assert(html.indexOf('station-grid')<html.indexOf('forecast-inline'));assert(!run('forecastStrip()').includes('東北風'));assert(!run('forecastStrip()').includes('相對濕度'));assert(run("forecastDayBody('2026-11-30')").includes('東至東北風'));assert(run("forecastDayBody('2026-11-30')").includes('相對濕度'));
 assert(!run('warningList()').includes('目前沒有生效'));assert(run('warningList()').includes('暫未能確認'));
@@ -41,5 +58,5 @@ store('warnings',{WTCSGNL:warn('TC8NE')});assert.equal(run('activeWarnings().len
 store('warnings',{WRAIN:warn('WRAINR')});store('warningDetails',{details:[{warningStatementCode:'WRAIN',subtype:'WRAINA',updateTime:warn().updateTime,contents:['OUTDATED AMBER']}]});assert(!run("warningBody('WRAINR')").includes('OUTDATED AMBER'));
 const original=run('observations.forecast.value');run("observations.forecast.value={at:Date.now(),days:[{date:'2026-12-01',icon:999,weather:'<script>bad()</script>',wind:'<img onerror=x>',low:null,high:null}]}");html=run('forecastStrip()');assert(!html.includes('<script>'));assert(!html.includes('NaN'));assert(html.includes('待報'));assert(!run("forecastDayBody('2026-12-01')").includes('<img onerror'));
 ctx.original=original;run('observations.forecast.value=original');
-elements['feed-hk']=element();elements['feed-hk'].track.scrollLeft=290;doc.activeElement=elements['feed-hk'].track;
-(async()=>{await run('refreshHK()');while(frames.length)frames.shift()();assert.equal(requests.length,7);assert.equal(new Set(requests).size,7);assert.equal(elements['feed-hk'].track.scrollLeft,290);assert.equal(doc.activeElement,elements['feed-hk'].track);assert(run('HK_FEEDS.every(k=>!observations[k].controller&&!observations[k].failed)'));assert(run('warningList()').includes('紅色火災危險警告'));failWarnings=true;await run("refreshFeed('warnings')");assert(run('warningList()').includes('現時狀態待確認'));assert(!run('warningList()').includes('目前沒有生效'));console.log('PASS: seven compact days, official icons, unique SVG ids, details, every warning type, cancellation/expiry, stale and offline states, pre-8 announcements, severity matching, safe text, seven-feed refresh, scroll and focus preservation.');})().catch(e=>{console.error(e);process.exitCode=1});
+const mountedCard=elements['feed-hk']=element();elements['feed-hk'].track.scrollLeft=290;doc.activeElement=elements['feed-hk'].track;
+(async()=>{await run('refreshHK()');while(frames.length)frames.shift()();assert.equal(requests.length,7);assert.equal(new Set(requests).size,7);assert.equal(elements['feed-hk'],mountedCard);assert.equal(elements['feed-hk'].track.scrollLeft,290);assert.equal(doc.activeElement,elements['feed-hk'].track);assert(run('HK_FEEDS.every(k=>!observations[k].controller&&!observations[k].failed)'));assert(run('warningList()').includes('紅色火災危險警告'));failWarnings=true;await run("refreshFeed('warnings')");assert(run('warningList()').includes('現時狀態待確認'));assert(!run('warningList()').includes('目前沒有生效'));console.log('PASS: seven compact days, official icons, unique SVG ids, details, every warning type, cancellation/expiry, stale and offline states, pre-8 announcements, severity matching, safe text, seven-feed refresh, scroll and focus preservation.');})().catch(e=>{console.error(e);process.exitCode=1});

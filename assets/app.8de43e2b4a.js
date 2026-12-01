@@ -776,6 +776,7 @@ function warningBody(code){
  return '<div class="weather-detail tone-'+m.tone+'"><div class="warning-detail-hero"><span class="warning-emblem">'+WX.symbol(m.kind,true)+'<span class="warning-badge">'+m.badge+'</span></span><div><span class="eyebrow">HONG KONG OBSERVATORY</span><h3>'+safe(m.label)+'</h3><p>'+safe(fresh?'現正生效':'上次記錄 · 現時狀態待確認')+'</p></div></div><dl class="warning-times">'+(w.issued?'<div><dt>發出</dt><dd>'+hkDate(w.issued)+' HKT</dd></div>':'')+'<div><dt>更新</dt><dd>'+hkDate(w.updated)+' HKT</dd></div>'+(w.expires?'<div><dt>有效至</dt><dd>'+hkDate(w.expires)+' HKT</dd></div>':'')+'</dl><div class="warning-bulletin"><h3>天文台警告內容</h3>'+(!fresh?'<p class="warning-caution">警告狀態待確認，請更新資料或查看天文台。</p>':'')+(detail?(!detailFresh?'<p class="warning-caution">以下為上次取得的內容。</p>':'')+detail.contents.map(p=>'<p>'+safe(p)+'</p>').join(''):'<p>詳細內容暫未取得，請查看天文台最新公布。</p>')+'</div>'+external('查看天文台最新警告','https://www.hko.gov.hk/tc/wservice/warning/warn.htm')+'<p class="detail-source">警告資料：香港天文台 · 動態圖示：本站設計</p></div>';
 }
 let weatherObserver=null,forecastEdgeObserver=null,forecastEdgeResizeBound=false;
+const observedWeather=new Set(), observedForecastTracks=new Set();
 function updateScrollEdges(track){
  const viewport=track.parentElement;if(!viewport)return;
  const end=Math.max(0,track.scrollWidth-track.clientWidth),left=Math.max(0,Math.min(end,track.scrollLeft));
@@ -784,19 +785,36 @@ function updateScrollEdges(track){
 }
 function observeForecastEdges(){
  if(!forecastEdgeObserver&&'ResizeObserver' in window)forecastEdgeObserver=new ResizeObserver(entries=>entries.forEach(e=>updateScrollEdges(e.target)));
- forecastEdgeObserver?.disconnect();
+ for(const track of observedForecastTracks){
+  if(track.isConnected)continue;
+  forecastEdgeObserver?.unobserve(track);
+  observedForecastTracks.delete(track);
+ }
  if(!forecastEdgeResizeBound&&!forecastEdgeObserver){window.addEventListener?.('resize',()=>document.querySelectorAll('.forecast-track').forEach(updateScrollEdges),{passive:true});forecastEdgeResizeBound=true}
  document.querySelectorAll('.forecast-track').forEach(track=>{
   if(!track.dataset.edgesBound){track.addEventListener('scroll',()=>updateScrollEdges(track),{passive:true});track.dataset.edgesBound='true'}
-  forecastEdgeObserver?.observe(track);updateScrollEdges(track);
+  if(!observedForecastTracks.has(track)){
+   forecastEdgeObserver?.observe(track);
+   observedForecastTracks.add(track);
+  }
+  updateScrollEdges(track);
  });
 }
 function observeWeatherMotion(){
  observeForecastEdges();
  if(!('IntersectionObserver' in window))return;
  if(!weatherObserver)weatherObserver=new IntersectionObserver(entries=>{for(const e of entries)e.target.dataset.running=e.isIntersecting?'true':'false'},{rootMargin:'40px'});
- weatherObserver.disconnect();
- document.querySelectorAll('.wx-symbol,.warning-chip').forEach(el=>{el.dataset.running='false';weatherObserver.observe(el)});
+ for(const el of observedWeather){
+  if(el.isConnected)continue;
+  weatherObserver.unobserve(el);
+  observedWeather.delete(el);
+ }
+ document.querySelectorAll('.wx-symbol,.warning-chip').forEach(el=>{
+  if(observedWeather.has(el))return;
+  el.dataset.running='false';
+  observedWeather.add(el);
+  weatherObserver.observe(el);
+ });
 }
 function openWeatherDetail(name,element){
  if(element?.getBoundingClientRect){const r=element.getBoundingClientRect();$('sheet').style.setProperty('--weather-origin',Math.round(r.top+r.height/2<innerHeight/2?-24:24)+'px')}
@@ -872,17 +890,66 @@ function renderCards(body=route.body){
  $('cards').innerHTML=earth?(mobileObservations.matches?'':weatherCard())+compositionCard(p)+thermal+wind+pressure+missionCard(p)+dynamicsCard(p):
  compositionCard(p)+missionCard(p)+thermal+wind+pressure+(mars?roverCard():'')+dynamicsCard(p);
 }
+// Keep weather controls and scrollers mounted while their readings update.
+function patchWeatherNode(current,next){
+ if(current.isEqualNode(next))return;
+ if(current.nodeName!==next.nodeName||current.namespaceURI!==next.namespaceURI){
+  current.replaceWith(next);
+  return;
+ }
+ if(current.nodeType!==1){
+  current.nodeValue=next.nodeValue;
+  return;
+ }
+ for(const key of ['data-day','data-warning','data-act']){
+  if(current.getAttribute(key)!==next.getAttribute(key)){
+   current.replaceWith(next);
+   return;
+  }
+ }
+ if(current.matches('svg')){
+  // Generated weather gradients have unique IDs; their serial does not change the artwork.
+  const artwork=el=>el.outerHTML.replace(/cw-wx-\d+/g,'cw-wx').replace(/ data-running="(?:true|false)"/g,'');
+  if(artwork(current)!==artwork(next))current.replaceWith(next);
+  return;
+ }
+ const runtimeAttribute=name=>name==='data-running'||name==='data-edges-bound'||
+  (name==='style'&&current.matches('.forecast-viewport'));
+ for(const name of current.getAttributeNames()){
+  if(!runtimeAttribute(name)&&!next.hasAttribute(name))current.removeAttribute(name);
+ }
+ for(const {name,value} of next.attributes){
+  if(!runtimeAttribute(name)&&current.getAttribute(name)!==value)current.setAttribute(name,value);
+ }
+ patchWeatherChildren(current,next);
+}
+function patchWeatherChildren(current,next){
+ const children=[...next.childNodes];
+ for(const [i,child] of children.entries()){
+  if(current.childNodes[i])patchWeatherNode(current.childNodes[i],child);
+  else current.append(child);
+ }
+ while(current.childNodes.length>children.length)current.lastChild.remove();
+}
+function patchWeatherMarkup(element,markup,wholeCard=false){
+ const template=document.createElement('template');
+ template.innerHTML=markup;
+ if(wholeCard)patchWeatherNode(element,template.content.firstElementChild);
+ else patchWeatherChildren(element,template.content);
+}
 function updateFeedCards(){
  if(route.viewer)return;
  const builders={'feed-hk':weatherCard,'feed-kp':kpCard,'feed-flares':flareCard,'feed-rover':roverCard};
  for(const [id,builder] of Object.entries(builders)){const el=$(id);if(!el)continue;const active=el.contains(document.activeElement)?document.activeElement:null,act=active?.dataset.act,day=active?.dataset.day,warning=active?.dataset.warning;
   const track=el.querySelector('.forecast-track'),scroll=track?.scrollLeft||0,trackFocused=track===document.activeElement;
   const warnings=el.querySelector('.warning-track'),warningScroll=warnings?.scrollLeft||0;
-  el.outerHTML=builder();const next=$(id),nextTrack=next.querySelector('.forecast-track');
-  if(nextTrack){nextTrack.scrollLeft=scroll;if(trackFocused)nextTrack.focus({preventScroll:true})}
-  const nextWarnings=next.querySelector('.warning-track');if(nextWarnings)nextWarnings.scrollLeft=warningScroll;
+  if(id==='feed-hk')patchWeatherMarkup(el,builder(),true);
+  else el.outerHTML=builder();
+  const next=$(id),nextTrack=next.querySelector('.forecast-track');
+  if(nextTrack!==track&&nextTrack){nextTrack.scrollLeft=scroll;if(trackFocused)nextTrack.focus({preventScroll:true})}
+  const nextWarnings=next.querySelector('.warning-track');if(nextWarnings&&nextWarnings!==warnings)nextWarnings.scrollLeft=warningScroll;
   const selector=day?'[data-day="'+day+'"]':warning?'[data-warning="'+warning+'"]':act?'[data-act="'+act+'"]':null;
-  if(selector)next.querySelector(selector)?.focus({preventScroll:true})}
+  if(selector&&active!==document.activeElement)next.querySelector(selector)?.focus({preventScroll:true})}
  observeWeatherMotion();
 }
 let ribbonEdgeObserver=null;
@@ -962,7 +1029,7 @@ function renderSheet(prev=[]){
  if(prev.length)savedSheetScroll.set(prev.join('|'),$('sheetBody').scrollTop);
  if(!top){
   const finish=()=>{if(route.sheets.length)return;dialog.close();dialog.classList.remove('weather-closing');document.body.classList.remove('has-sheet');const target=sheetFocus?.isConnected?sheetFocus:sheetFocusSelector?document.querySelector(sheetFocusSelector):null;if(target)target.focus({preventScroll:true});else $('sheetClose').blur();sheetFocus=null;sheetFocusSelector=null;observeWeatherMotion()};
-  if(dialog.open){if(dialog.dataset.weather==='true'&&!motion.matches&&dialog.animate){dialog.classList.add('weather-closing');sheetExitAnimation=dialog.animate([{opacity:1,transform:'translateY(0) scale(1)'},{opacity:0,transform:'translateY(24px) scale(.96)'}],{duration:220,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});sheetExitAnimation.finished.then(finish).catch(()=>{})}else finish()}
+  if(dialog.open){if(dialog.dataset.weather==='true'&&!motion.matches&&dialog.animate){dialog.classList.add('weather-closing');const slide=mobileObservations.matches;sheetExitAnimation=dialog.animate(slide?[{transform:getComputedStyle(dialog).transform},{transform:'translateY(100%)'}]:[{opacity:1,transform:'translateY(0) scale(1)'},{opacity:0,transform:'translateY(24px) scale(.96)'}],{duration:220,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});sheetExitAnimation.finished.then(finish).catch(()=>{})}else finish()}
   currentPhoto=null;return;
  }
  if(sheetExitAnimation){sheetExitAnimation.cancel();sheetExitAnimation=null}dialog.classList.remove('weather-closing');
@@ -981,7 +1048,7 @@ function renderSheet(prev=[]){
  else if(kind==='photo'){const m=MOON_INDEX.get(id);if(!m?.photo)return;title=moonTitle(m)+'影像';kicker='MISSION PHOTOGRAPH';body='<div class="photozoom" id="photoZoom"><img id="photoImage" '+moonPhotoSrc(id)+' alt="'+safe(m.photo.caption)+'"></div><div class="btnrow photo-tools">'+button('photoOut','縮小','minus','smallbtn')+'<output id="photoFactor" class="num">1×</output>'+button('photoIn','放大','plus','smallbtn')+button('photoReset','重設','reset','smallbtn')+'</div><p class="photo-info">'+safe(m.photo.caption)+'<small>'+safe(m.photo.credit)+'</small></p>'}
  $('sheetTitle').textContent=title;$('sheetKicker').textContent=kicker;$('sheetBody').innerHTML=body;$('sheetBack').hidden=stack.length<=1;
  if(!wasOpen){document.body.classList.add('has-sheet');dialog.showModal()}
- else if(dialog.dataset.weather==='true'&&!motion.matches&&prev.at(-1)!==top)$('sheetBody').animate?.([{opacity:.25,transform:'translateY(12px)'},{opacity:1,transform:'translateY(0)'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'});
+ else if(dialog.dataset.weather==='true'&&!mobileObservations.matches&&!motion.matches&&prev.at(-1)!==top)$('sheetBody').animate?.([{opacity:.25,transform:'translateY(12px)'},{opacity:1,transform:'translateY(0)'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'});
  if(kind==='photo')initPhoto();else currentPhoto=null;
  $('sheetBody').scrollTop=stack.length<prev.length?savedSheetScroll.get(stack.join('|'))||0:0;
  if(kind==='station'&&matchMedia('(pointer:fine)').matches)$('stationSearch').focus({preventScroll:true});
@@ -992,7 +1059,14 @@ function renderSheet(prev=[]){
 function refreshFeedSheet(top){
  if(top==='station'&&$('stationList')){$('stationList').innerHTML=stationResults();return}
  if(top==='forecast'){const el=$('sheetBody'),t=el.scrollTop,open=el.querySelector('details')?.open,act=el.contains(document.activeElement)?document.activeElement.dataset.act:null;el.innerHTML=forecastBody();if(open&&el.querySelector('details'))el.querySelector('details').open=true;el.scrollTop=t;if(act)el.querySelector('[data-act="'+act+'"]')?.focus({preventScroll:true})}
- if(/^(day|warning|currentWeather)(:|$)/.test(top||'')){const el=$('sheetBody'),scroll=el.scrollTop,day=el.contains(document.activeElement)?document.activeElement.dataset.day:null,[kind,id]=top.split(':');el.innerHTML=kind==='day'?forecastDayBody(id):kind==='warning'?warningBody(id):currentWeatherBody();el.scrollTop=scroll;if(day)el.querySelector('[data-day="'+day+'"]')?.focus({preventScroll:true});observeWeatherMotion()}
+ if(/^(day|warning|currentWeather)(:|$)/.test(top||'')){
+  const [kind,id]=top.split(':');
+  const body=$('sheetBody'),active=document.activeElement;
+  const day=body.contains(active)?active.dataset.day:null;
+  patchWeatherMarkup(body,kind==='day'?forecastDayBody(id):kind==='warning'?warningBody(id):currentWeatherBody());
+  if(day&&!active.isConnected)body.querySelector('[data-day="'+day+'"]')?.focus({preventScroll:true});
+  observeWeatherMotion();
+ }
 }
 function initPhoto(){
  const box=$('photoZoom'),img=$('photoImage'),pts=new Map();let scale=1,x=0,y=0,tapped=0,moved=false,origin;
