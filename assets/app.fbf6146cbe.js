@@ -5,6 +5,7 @@ const DATA = window.COSMIC_CATALOG;
 const BODIES = DATA.planets;
 const SKY = {page:'home', body:3, host:3, viewer:false, sheets:[]};
 let route = {...SKY}, moonQuery='', stationQuery='', currentPhoto=null;
+const mobileObservations = matchMedia('(max-width:760px)');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const safe = str => String(str??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -227,7 +228,7 @@ function storeFeed(key,raw,via='online'){
 let feedRedraw=0;
 function feedChanged(){
  if(feedRedraw)return;
- feedRedraw=requestAnimationFrame(()=>{feedRedraw=0;if(route.page==='home')updateFeedCards();const top=route.sheets.at(-1);
+ feedRedraw=requestAnimationFrame(()=>{feedRedraw=0;if(route.page==='home'||route.page==='observations')updateFeedCards();const top=route.sheets.at(-1);
  if(top==='forecast'||top==='station'||/^(day|warning|currentWeather)(:|$)/.test(top||''))refreshFeedSheet(top)});
 }
 // Dedicated read-only relay; only public HKO feeds are available at this endpoint.
@@ -862,10 +863,10 @@ function kpCard(){
 function solarImageCard(){
  return card('日面影像','sun','<img class="solar-photo" src="'+asset('sdo-thumb')+'" alt="太陽動力學天文台拍攝的歷史耀斑"><p class="meter">X8.7</p><p class="fine">2024-05-15 00:51 HKT · 耀斑峰值</p>'+note('日面取自 NASA 太陽動力學天文台（SDO）的歷史影像。畫面加快自轉，背面以同一幅影像延展作示意。')+reflink('sdo')+reflink('sun'),{cls:'wide',sub:'NASA / SDO · 歷史觀測'});
 }
-function renderCards(){
- const p=BODIES[route.body];
- if(!route.body){$('cards').innerHTML=flareCard()+kpCard()+solarImageCard();return}
- const earth=route.body===3, mars=route.body===4;
+function renderCards(body=route.body){
+ const p=BODIES[body];
+ if(!body){$('cards').innerHTML=flareCard()+kpCard()+solarImageCard();return}
+ const earth=body===3, mars=body===4;
  const thermal=tempCard(p),wind=windCard(p),pressure=pressureCard(p);
  $('cards').innerHTML=earth?weatherCard()+compositionCard(p)+thermal+wind+pressure+missionCard(p)+dynamicsCard(p):
  compositionCard(p)+missionCard(p)+thermal+wind+pressure+(mars?roverCard():'')+dynamicsCard(p);
@@ -925,11 +926,11 @@ function updateMoonResults(){
  $('moonResults').innerHTML=items.length?'<div class="moongrid">'+tiles+'</div>'+(items.length>moonLimit?button('moreMoons','顯示更多（餘下 '+(items.length-moonLimit)+' 顆）','plus','action more'):''):'<div class="empty">'+(all.length?'找不到符合「'+safe(moonQuery)+'」的衛星。':p.name+'沒有天然衛星。')+'</div>';
 }
 function renderSourceList(){
- const p=BODIES[route.body];
+ const body=route.page==='observations'?3:route.body,p=BODIES[body];
  if(route.page==='moons')return '<p class="lede">衛星名單、平均半徑及軌道採用原版圖鑑收錄的資料。任務照片的個別署名見各衛星詳情。</p>'+['discovery','elements','physical'].map(reflink).join('')+external('NASA · 月球資料','https://science.nasa.gov/moon/facts/');
- const links=route.body?[p.id+'Sheet','means','diameters','definitions',...p.temps.map(t=>t.source),...p.winds.map(w=>w[3]),p.mission.source,'standard','suit']:['sun','sdo','goes','geomagnetic'];
+ const links=body?[p.id+'Sheet','means','diameters','definitions',...p.temps.map(t=>t.source),...p.winds.map(w=>w[3]),p.mission.source,'standard','suit']:['sun','sdo','goes','geomagnetic'];
  if(p.id==='mars')links.push('rems','remsPds');if(p.id==='earth')links.push('hko');
- return '<p class="lede">'+(route.body?'首頁均溫採用 NASA 跨行星比較表。分層溫度、測站紀錄及任務觀測保留各自的量度條件。':'太陽日面沿用 NASA／SDO 歷史影像。太陽及地磁活動讀數來自 NOAA。')+'</p><h3>數據與觀測</h3>'+[...new Set(links.filter(Boolean))].map(reflink).join('')+'<h3>影像與玻璃效果</h3><p class="fine">八顆行星貼圖由 Solar System Scope / INOVE 製作，採用 CC BY 4.0 授權。地球沿用原版合成的靜態雲層。本版重新壓縮貼圖，並製作縮圖、光照和球面投影。土星環取自 NASA VTAD，太陽與衛星影像按各項署名展示。</p>'+['art','artLicense','saturnRings','sdo','glass'].map(reflink).join('');
+ return '<p class="lede">'+(body?'首頁均溫採用 NASA 跨行星比較表。分層溫度、測站紀錄及任務觀測保留各自的量度條件。':'太陽日面沿用 NASA／SDO 歷史影像。太陽及地磁活動讀數來自 NOAA。')+'</p><h3>數據與觀測</h3>'+[...new Set(links.filter(Boolean))].map(reflink).join('')+'<h3>影像與玻璃效果</h3><p class="fine">八顆行星貼圖由 Solar System Scope / INOVE 製作，採用 CC BY 4.0 授權。地球沿用原版合成的靜態雲層。本版重新壓縮貼圖，並製作縮圖、光照和球面投影。土星環取自 NASA VTAD，太陽與衛星影像按各項署名展示。</p>'+['art','artLicense','saturnRings','sdo','glass'].map(reflink).join('');
 }
 function catalogMarkup(){
  return '<div class="cataloggrid">'+BODIES.map((p,i)=>'<button class="catalogitem" data-body="'+i+'" aria-pressed="'+(i===route.body)+'">'+portrait(p)+'<span><b>'+p.name+'</b> <small>'+p.en+' · '+(i?p.orbit[0].toFixed(3)+' AU':'太陽系恆星')+'</small><span class="deg">'+(i?'':'約 ')+fmt(p.mean)+' °C</span><small class="mini-info">'+safe(p.base)+' · '+safe(p.condition)+'</small></span>'+icon('right')+'</button>').join('')+'</div>';
@@ -1087,8 +1088,8 @@ window.addEventListener('popstate',e=>{if(e.state?.cw===docId)applyRoute(e.state
 function openSheet(name){if(route.sheets.at(-1)===name)return;if(name==='station')stationQuery='';change({sheets:[...route.sheets,name]})}
 function nav(page){
  if(route.viewer||route.sheets.length)return;
- if(page==='moons'){const host=route.body||3;if(route.page!==page){moonQuery='';moonLimit=48;change({page,host})}}
- else if(page!==route.page){if(page==='orbit')orbitState.selected=route.body||3;change({page})}
+ if(page==='moons'){const host=route.page==='observations'?3:route.body||3;if(route.page!==page){moonQuery='';moonLimit=48;change({page,host})}}
+ else if(page!==route.page){if(page==='orbit')orbitState.selected=route.page==='observations'?3:route.body||3;change({page})}
  else window.scrollTo({top:0,behavior:motion.matches?'instant':'smooth'});
 }
 function setPlanet(i){
@@ -1100,17 +1101,20 @@ function setPlanet(i){
  }else change({page:'home',body:i,host:i||3,sheets:[]},route.page!=='home'&&!hadSheet);
 }
 function applyRoute(next,initial=false){
+ if(next.page==='observations'&&!mobileObservations.matches)next={...next,page:'home',body:3};
  const prev=route,pageChanged=initial||prev.page!==next.page,planetChanged=initial||prev.body!==next.body;
  if(!initial&&pageChanged)pageScroll.set(prev.page,window.scrollY);
  route=next;
+ syncObservationLayout();
  if(prev.viewer&&!next.viewer)scopeView(false);
- if(pageChanged){for(const id of ['home','orbit','moons'])$(id).hidden=id!==next.page;document.querySelectorAll('[data-nav]').forEach(b=>{if(b.dataset.nav===next.page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})}
+ if(pageChanged){for(const id of ['home','orbit','moons','observations'])$(id).hidden=id!==next.page;document.querySelectorAll('[data-nav]').forEach(b=>{if(b.dataset.nav===(next.page==='observations'?'home':next.page))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})}
  scene.active=next.page==='home'&&!next.sheets.length;
  if(!scene.active)scene.last=0;
  if(next.page==='home'&&(pageChanged||planetChanged)){
   renderPlanet();
   if(planetChanged&&!initial&&!motion.matches)$('heroCopy').animate?.([{opacity:.55,translate:'7px 0'},{opacity:1,translate:'0 0'}],{duration:260,easing:'ease-out'});
- }else if(next.page==='orbit'&&pageChanged)renderOrbit();
+ }else if(next.page==='observations'&&pageChanged){renderCards(3);document.title='地球觀測數據 · 宇宙氣象台'}
+ else if(next.page==='orbit'&&pageChanged)renderOrbit();
  else if(next.page==='moons'&&(pageChanged||prev.host!==next.host))renderMoons();
  if(next.viewer&&!prev.viewer)scopeView(true);
  if(initial||JSON.stringify(prev.sheets)!==JSON.stringify(next.sheets))renderSheet(prev.sheets);
@@ -1118,11 +1122,16 @@ function applyRoute(next,initial=false){
  if(!next.viewer&&prev.viewer)updateFeedCards();
  if(pageChanged&&!initial){window.scrollTo(0,pageScroll.get(next.page)||0);$('content').focus({preventScroll:true})}
  if(next.page==='home')requestAnimationFrame(()=>{sizeScene();invalidateScene()});
+ if(pageChanged&&(next.page==='observations'||prev.page==='observations')){
+  window.scrollTo(0,0);
+  if(!motion.matches)$(next.page).animate?.([{opacity:.25,transform:next.page==='observations'?'translateY(-35px)':'translateY(35px)'},{opacity:1,transform:'translateY(0)'}],{duration:420,easing:'cubic-bezier(.2,.8,.2,1)'});
+ }
  observeWeatherMotion();
  updateCompact();
 }
 function updateCompact(){const label=$('compactTitle');label.hidden=route.viewer||route.page!=='home'||stage.getBoundingClientRect().bottom>$('mast').getBoundingClientRect().bottom+5;$('mast').classList.toggle('compact',!label.hidden)}
 const actions={
+ observations:openObservations,returnPlanets:closeObservations,
  home:()=>nav('home'),orbit:()=>nav('orbit'),moons:()=>nav('moons'),catalog:()=>openSheet('catalog'),sources:()=>openSheet('sources'),prev:()=>setPlanet(route.body-1),next:()=>setPlanet(route.body+1),
  showcase:()=>{if(!route.viewer)change({viewer:true})},exitView:()=>stepBack(),system:()=>setSystem(!scene.system),zoomIn:()=>zoomView(1.28),zoomOut:()=>zoomView(1/1.28),viewReset:resetView,
  viewPlay:()=>{scene.playing=!scene.playing;scene.last=0;updateViewerUI();invalidateScene()},
@@ -1167,6 +1176,64 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();
  }else if(route.page==='home'&&e.target!==lens&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();setPlanet(route.body+(e.key==='ArrowLeft'?-1:1))}
 });
+
+// The same data DOM moves between desktop inline layout and the mobile upper page.
+function syncObservationLayout(){
+ const separate=mobileObservations.matches,open=route.page==='observations';
+ const data=$('observationData'),slot=open?$('observationSlot'):$('home');
+ if(data.parentElement!==slot)slot.append(data);
+ data.hidden=separate&&!open&&route.body===3;
+ $('observationEntry').hidden=!separate;
+ document.body.classList.toggle('observations-open',open);
+}
+function openObservations(){
+ if(!mobileObservations.matches||route.viewer||route.sheets.length||route.page!=='home')return;
+ swipe=null;travel=0;suppressClickUntil=performance.now()+500;
+ change({page:'observations'});
+}
+function closeObservations(){
+ if(route.page!=='observations'||route.sheets.length)return;
+ // Replace the upper page entry so Back does not bounce between the two views.
+ change({page:'home'},false);
+}
+function observationGesture(dx,dy){
+ if(Math.abs(dy)<18||Math.abs(dy)<Math.abs(dx)*1.5)return 0;
+ return dy>0?1:-1;
+}
+function installObservationGestures(){
+ let start=null,returnArmed=false,bottomTimer=0;
+ const blocked=target=>target.closest(route.page==='observations'?'input,select,textarea,dialog':'#lens,.ribbon,button:not(#globeHit),a,input,select,textarea,dialog');
+ const checkBottom=()=>{
+  clearTimeout(bottomTimer);
+  bottomTimer=setTimeout(()=>{
+   if(returnArmed&&route.page==='observations'&&!route.sheets.length&&window.scrollY>80&&window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-6){returnArmed=false;closeObservations()}
+  },180);
+ };
+ document.addEventListener('touchstart',e=>{
+  returnArmed=false;clearTimeout(bottomTimer);
+  if(!mobileObservations.matches||route.viewer||route.sheets.length||e.touches.length!==1||blocked(e.target)){start=null;return}
+  const t=e.touches[0];start={x:t.clientX,y:t.clientY,top:window.scrollY<=1,page:route.page,dy:0};
+ },{passive:true});
+ document.addEventListener('touchmove',e=>{
+  if(!start||e.touches.length!==1){start=null;return}
+  const t=e.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,axis=observationGesture(dx,dy);start.dy=dy;start.axis=axis;
+  if(start.page==='home'&&start.top&&axis===1){if(e.cancelable)e.preventDefault();swipe=null;travel=0}
+  if(start.page==='observations')returnArmed=axis===-1;
+ },{passive:false});
+ document.addEventListener('touchend',()=>{
+  if(start?.page==='home'&&start.top&&start.axis===1&&start.dy>72)openObservations();
+  start=null;if(returnArmed)checkBottom();
+ },{passive:true});
+ document.addEventListener('touchcancel',()=>{start=null;returnArmed=false;clearTimeout(bottomTimer)},{passive:true});
+ window.addEventListener('scroll',()=>{if(returnArmed)checkBottom()},{passive:true});
+ // Trackpad / mouse scrolling is supported on narrow windows too.
+ window.addEventListener('wheel',e=>{if(route.page==='observations'&&!route.sheets.length&&!blocked(e.target)&&e.deltaY>Math.abs(e.deltaX)){returnArmed=true;checkBottom()}},{passive:true});
+ mobileObservations.addEventListener('change',()=>{
+  if(!mobileObservations.matches&&route.page==='observations')change({page:'home',body:3},false);
+  else{syncObservationLayout();if(route.page==='home')renderCards();observeWeatherMotion()}
+ });
+}
+
 let swipe=null;
 function listenSwipe(){
  const home=$('home');
@@ -1189,7 +1256,7 @@ function foreground(visible){
  document.documentElement.classList.toggle('weather-paused',!visible);
  if(lastForeground===visible)return;lastForeground=visible;scene.last=orbitState.last=0;
  if(visible){if(!pickingFeedFile&&!route.sheets.at(-1)?.startsWith('files:')){
-   if(route.page!=='home'||route.body!==3||route.viewer||route.sheets.length)change({...SKY,sheets:[]},false);
+   if(route.page!=='observations'&&(route.page!=='home'||route.body!==3||route.viewer||route.sheets.length))change({...SKY,sheets:[]},false);
   }
   setClock();refreshHK();invalidateScene();wakeOrbit();
  }else cancelFeeds();
@@ -1200,7 +1267,6 @@ motion.addEventListener?.('change',()=>{scene.playing=!motion.matches;orbitState
 document.addEventListener('fullscreenchange',()=>{document.querySelector('.fullbutton').innerHTML=icon(document.fullscreenElement?'collapse':'expand');sizeScene()});
 let scrollFrame=0;window.addEventListener('scroll',()=>{if(!scrollFrame)scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;updateCompact()})},{passive:true});
 let lastWarningView='';
-setInterval(()=>{if(document.hidden)return;setClock();const today=hkDate(Date.now()).slice(0,10),warningView=JSON.stringify([liveFeed('warnings'),activeWarnings().map(w=>w.code)]);if(today!==lastToday||warningView!==lastWarningView){lastToday=today;lastWarningView=warningView;if(route.page==='home')updateFeedCards();const top=route.sheets.at(-1);if(top==='forecast'||/^(day|warning|currentWeather)(:|$)/.test(top||''))refreshFeedSheet(top)}},15000);
+setInterval(()=>{if(document.hidden)return;setClock();const today=hkDate(Date.now()).slice(0,10),warningView=JSON.stringify([liveFeed('warnings'),activeWarnings().map(w=>w.code)]);if(today!==lastToday||warningView!==lastWarningView){lastToday=today;lastWarningView=warningView;if(route.page==='home'||route.page==='observations')updateFeedCards();const top=route.sheets.at(-1);if(top==='forecast'||/^(day|warning|currentWeather)(:|$)/.test(top||''))refreshFeedSheet(top)}},15000);
 DATA.refs.diameters=['NASA · Planetary Fact Sheet (Metric)','https://nssdc.gsfc.nasa.gov/planetary/factsheet/'];
-initScene();installSceneInput();listenSwipe();applyRoute(route,true);setClock();if(!document.hidden)refreshHK();
-
+initScene();installSceneInput();listenSwipe();installObservationGestures();applyRoute(route,true);setClock();if(!document.hidden)refreshHK();

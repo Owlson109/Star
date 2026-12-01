@@ -1,0 +1,28 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('index.html','utf8'),path=html.match(/src="(assets\/app[^" ]*\.js)"/)[1],code=fs.readFileSync(path,'utf8');
+const fn=code.match(/function observationGesture\(dx,dy\)\{[\s\S]*?\n\}/)[0];
+const ctx={};vm.createContext(ctx);vm.runInContext(fn,ctx);
+assert.equal(ctx.observationGesture(0,80),1);
+assert.equal(ctx.observationGesture(3,-90),-1);
+assert.equal(ctx.observationGesture(110,80),0);
+assert.equal(ctx.observationGesture(0,12),0);
+// Exercise actual layout function: the one data section must move, never clone.
+const nodes={};for(const id of ['home','observationSlot','observationEntry','observationData'])nodes[id]={id,append(child){child.parentElement=this}};
+ctx.$=id=>nodes[id];ctx.mobileObservations={matches:true};ctx.route={page:'home',body:3};ctx.document={body:{classList:{toggle(){}}}};
+vm.runInContext(code.match(/function syncObservationLayout\(\)\{[\s\S]*?\n\}/)[0],ctx);
+ctx.syncObservationLayout();assert.equal(nodes.observationData.parentElement,nodes.home);assert.equal(nodes.observationData.hidden,true);
+ctx.route.page='observations';ctx.syncObservationLayout();assert.equal(nodes.observationData.parentElement,nodes.observationSlot);assert.equal(nodes.observationData.hidden,false);
+ctx.route.page='home';ctx.route.body=4;ctx.syncObservationLayout();assert.equal(nodes.observationData.parentElement,nodes.home);assert.equal(nodes.observationData.hidden,false);
+ctx.mobileObservations.matches=false;ctx.route.body=3;ctx.syncObservationLayout();assert.equal(nodes.observationData.hidden,false);assert.equal(nodes.observationEntry.hidden,true);
+console.log('PASS: vertical direction, diagonal/horizontal rejection, movement threshold, single data DOM, Earth extraction, other planets and desktop restoration');
+const events={},timers=[];let opened=0,closed=0,prevented=0;
+Object.assign(ctx,{swipe:null,travel:0,route:{page:'home',viewer:false,sheets:[]},window:{scrollY:0,innerHeight:800,addEventListener:(n,f)=>events[n]=f},document:{documentElement:{scrollHeight:3000},addEventListener:(n,f)=>events[n]=f},setTimeout:f=>{timers.push(f);return timers.length},clearTimeout:()=>{},openObservations:()=>opened++,closeObservations:()=>closed++,mobileObservations:{matches:true,addEventListener:()=>{}}});
+vm.runInContext(code.match(/function installObservationGestures\(\)\{[\s\S]*?\n\}/)[0],ctx);ctx.installObservationGestures();
+const target={closest:()=>null};const touch=(x,y)=>({target,touches:[{clientX:x,clientY:y}],cancelable:true,preventDefault:()=>prevented++});
+events.touchstart(touch(0,0));events.touchmove(touch(5,90));events.touchend();assert.equal(opened,1);assert.equal(prevented,1);
+events.touchstart(touch(0,0));events.touchmove(touch(160,90));events.touchend();assert.equal(opened,1);
+ctx.window.scrollY=20;events.touchstart(touch(0,0));events.touchmove(touch(0,90));events.touchend();assert.equal(opened,1);
+ctx.route.page='observations';ctx.window.scrollY=2200;events.touchstart(touch(0,100));events.touchmove(touch(0,0));events.touchend();timers.pop()();assert.equal(closed,1);
+events.touchstart(touch(0,0));events.touchmove(touch(150,-30));events.touchend();assert.equal(closed,1);
+ctx.route.sheets=['day:20261202'];events.touchstart(touch(0,100));events.touchmove(touch(0,0));events.touchend();assert.equal(closed,1);
+console.log('PASS: pull-down opens only at top, horizontal motion ignored, bottom vertical scroll returns, detail dialogs protected');

@@ -96,3 +96,18 @@ body.viewing .cosmos-backdrop{visibility:hidden}
  html,body{background-color:#0a1019}
  #mast:before{-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none;background:linear-gradient(180deg,#0a1019 0%,#0a1019 calc(100% - 24px),#0a101900 100%)}
 }
+
+/* The mobile observatory sits one vertical gesture above the planet carousel. */
+.observation-entry{display:none}
+.observation-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+@media(max-width:760px){
+ .observation-entry{display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;min-height:80px;padding:13px 18px;margin:0 0 14px;border:1px solid #b4ece536;border-radius:20px;background:linear-gradient(120deg,#b2eedb18,#90baff08);box-shadow:inset 0 1px 0 #eaffff25;color:#d7f9ed;text-align:center;touch-action:pan-y}
+ .observation-entry span{font:10px var(--mono);letter-spacing:.16em;color:#9bc8c4}
+ .observation-entry strong{font-size:15px;line-height:1.6}
+ .observation-entry small{font-size:12px;line-height:1.6;color:#adbdce}
+ #observationExit{margin:26px 0 0;min-height:110px}
+ .observations-open main>footer{display:none}
+ #observations{padding-bottom:max(16px,env(safe-area-inset-bottom))}
+ #observations .section-title{margin-top:22px}
+ html:has(#observationEntry:not([hidden])){overscroll-behavior-y:contain}
+}
