@@ -7,13 +7,13 @@ assert.equal(ctx.observationGesture(3,-90),-1);
 assert.equal(ctx.observationGesture(110,80),0);
 assert.equal(ctx.observationGesture(0,12),0);
 // Exercise actual layout function: the one data section must move, never clone.
-const nodes={};for(const id of ['home','observationSlot','observationEntry','observationData'])nodes[id]={id,append(child){child.parentElement=this}};
+const nodes={};for(const id of ['home','observationSlot','observationData'])nodes[id]={id,append(child){child.parentElement=this}};
 ctx.$=id=>nodes[id];ctx.mobileObservations={matches:true};ctx.route={page:'home',body:3};ctx.document={body:{classList:{toggle(){}}}};
 vm.runInContext(code.match(/function syncObservationLayout\(\)\{[\s\S]*?\n\}/)[0],ctx);
 ctx.syncObservationLayout();assert.equal(nodes.observationData.parentElement,nodes.home);assert.equal(nodes.observationData.hidden,false);
 ctx.route.page='observations';ctx.syncObservationLayout();assert.equal(nodes.observationData.parentElement,nodes.observationSlot);assert.equal(nodes.observationData.hidden,false);
 ctx.route.page='home';ctx.route.body=4;ctx.syncObservationLayout();assert.equal(nodes.observationData.parentElement,nodes.home);assert.equal(nodes.observationData.hidden,false);
-ctx.mobileObservations.matches=false;ctx.route.body=3;ctx.syncObservationLayout();assert.equal(nodes.observationData.hidden,false);assert.equal(nodes.observationEntry.hidden,true);
+ctx.mobileObservations.matches=false;ctx.route.body=3;ctx.syncObservationLayout();assert.equal(nodes.observationData.hidden,false);
 console.log('PASS: vertical direction, diagonal/horizontal rejection, movement threshold, single data DOM, Earth extraction, other planets and desktop restoration');
 const events={},timers=[];let opened=0,closed=0,prevented=0,now=1000;
 Object.assign(ctx,{Date:{now:()=>now},fadeLayerCue:()=>{},layerTransition:false,paintLayerPull:()=>{},resetLayerPull:()=>{},cancelLayerTransition:()=>{},swipe:null,travel:0,route:{page:'home',viewer:false,sheets:[]},window:{scrollY:0,innerHeight:800,addEventListener:(n,f)=>events[n]=f},document:{documentElement:{scrollHeight:3000},addEventListener:(n,f)=>events[n]=f},setTimeout:f=>{timers.push(f);return timers.length},clearTimeout:()=>{},openObservations:()=>opened++,closeObservations:()=>closed++,mobileObservations:{matches:true,addEventListener:()=>{}}});
@@ -44,6 +44,16 @@ const wheel=()=>({target,deltaY:120,deltaX:0,cancelable:true,preventDefault(){}}
 ctx.window.scrollY=1800;events.wheel(wheel());ctx.window.scrollY=2200;events.scroll();now+=50;events.wheel(wheel());assert.equal(closed,2);
 now+=400;events.wheel(wheel());assert.equal(closed,3);
 console.log('PASS: arriving/inertia stays on data, fresh settled touch/wheel exits, transition guard');
+// Top return needs a new downward pull at the settled top, not a scroll arriving there.
+ctx.window.scrollY=120;events.touchstart(touch(0,0));events.touchmove(touch(0,100));ctx.window.scrollY=0;events.scroll();events.touchend();assert.equal(closed,3);
+events.touchstart(touch(0,0));events.touchmove(touch(0,100));events.touchend();assert.equal(closed,3);
+now+=250;events.touchstart(touch(0,0));events.touchmove(touch(0,45));events.touchend();assert.equal(closed,3);
+events.touchstart(touch(0,0));events.touchmove(touch(130,90));events.touchend();assert.equal(closed,3);
+events.touchstart(touch(0,0));events.touchmove(touch(0,90));events.touchend();assert.equal(closed,4);
+ctx.route.sheets=['day:20261202'];events.touchstart(touch(0,0));events.touchmove(touch(0,90));events.touchend();assert.equal(closed,4);ctx.route.sheets=[];
+assert(!html.includes('EARTH OBSERVATORY'));assert(!html.includes('id="observationEntry"'));assert(!html.includes('observation-head'));
+console.log('PASS: top pull returns, short/horizontal/mid-scroll/modal gestures do not, permanent entry blocks removed');
+
 // Render the real card selector with lightweight card builders.
 const cards={};ctx.$=()=>cards;ctx.BODIES=[{}, {}, {}, {}, {}];ctx.mobileObservations.matches=true;
 for(const name of ['weatherCard','compositionCard','tempCard','windCard','pressureCard','missionCard','dynamicsCard','roverCard'])ctx[name]=()=>name+'|';
@@ -60,7 +70,8 @@ console.log('PASS: mobile weather-only page, Earth facts restored, desktop retai
  ctx.route.page='home';const first=ctx.switchObservationLayer('observations');await ctx.switchObservationLayer('observations');await first;
  assert.equal(changes,1);assert.equal(animations.length,2);assert.equal(ctx.layerTransition,false);assert.equal(animations[0].frames[0].transform,'translateY(30px)');
  ctx.motion.matches=true;await ctx.switchObservationLayer('home');assert.equal(changes,2);assert.equal(animations.length,2);
- console.log('PASS: outgoing/incoming sequence, drag continuity, duplicate transition guard, reduced motion');
+ ctx.motion.matches=false;ctx.route.page='observations';ctx.layerPull=40;await ctx.switchObservationLayer('home');assert.equal(animations[2].frames[1].transform,'translateY(100px)');
+ console.log('PASS: outgoing/incoming sequence, drag continuity and direction, duplicate transition guard, reduced motion');
 })().catch(e=>{console.error(e);process.exitCode=1});
 {
  const pending=[],classes=new Set(),cue={hidden:false,classList:{add:x=>classes.add(x)}};
@@ -68,4 +79,12 @@ console.log('PASS: mobile weather-only page, Earth facts restored, desktop retai
  vm.runInContext(code.match(/function fadeLayerCue\(delay=180\)\{[\s\S]*?\n\}/)[0],fadeCtx);fadeCtx.fadeLayerCue();
  assert.equal(cue.hidden,false);pending.shift()();assert(classes.has('is-fading'));assert.equal(cue.hidden,false);pending.shift()();assert.equal(cue.hidden,true);
  console.log('PASS: cue fades before being hidden');
+}
+
+{
+ let entrances=0;const cue={hidden:true,classList:{remove(){}},style:{setProperty(){}},animate(){entrances++}};
+ const cueCtx={layerCueTimer:0,clearTimeout(){},$:()=>cue,motion:{matches:false},fadeLayerCue(){}};vm.createContext(cueCtx);
+ vm.runInContext(code.match(/function layerCue\(text,progress\)\{[\s\S]*?\n\}/)[0],cueCtx);
+ cueCtx.layerCue('下拉返回行星頁',30);cueCtx.layerCue('放手切換頁面',80);assert.equal(entrances,1);assert.equal(cue.hidden,false);
+ console.log('PASS: cue fades in once per reveal without restarting during drag');
 }

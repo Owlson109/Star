@@ -1181,11 +1181,10 @@ document.addEventListener('keydown',e=>{
 
 // The same data DOM moves between desktop inline layout and the mobile upper page.
 function syncObservationLayout(){
- const separate=mobileObservations.matches,open=route.page==='observations';
+ const open=route.page==='observations';
  const data=$('observationData'),slot=open?$('observationSlot'):$('home');
  if(data.parentElement!==slot)slot.append(data);
  data.hidden=false;
- $('observationEntry').hidden=!separate;
  document.body.classList.toggle('observations-open',open);
 }
 let layerTransition=false,layerAnimation=null,layerToken=0,layerPull=0,layerCueTimer=0;
@@ -1194,14 +1193,16 @@ function fadeLayerCue(delay=180){
  layerCueTimer=setTimeout(()=>{const cue=$('layerCue');cue.classList.add('is-fading');layerCueTimer=setTimeout(()=>{cue.hidden=true},420)},delay);
 }
 function layerCue(text,progress){
- clearTimeout(layerCueTimer);const cue=$('layerCue');cue.classList.remove('is-fading');cue.textContent=text;cue.hidden=false;fadeLayerCue(1600);
+ clearTimeout(layerCueTimer);const cue=$('layerCue'),entering=cue.hidden;cue.classList.remove('is-fading');cue.textContent=text;cue.hidden=false;
+ if(entering&&!motion.matches)cue.animate?.([{opacity:0,translate:'0 8px'},{opacity:1,translate:'0 0'}],{duration:200,easing:'ease-out'});
+ fadeLayerCue(1600);
  cue.style.setProperty('--progress',String(Math.min(1,Math.abs(progress)/72)));
 }
 function paintLayerPull(page,dy){
  if(layerTransition||motion.matches)return;
  layerPull=Math.sign(dy)*Math.min(110,Math.abs(dy)*.52);
  const el=$(page);el.style.transform='translate3d(0,'+layerPull+'px,0)';el.style.willChange='transform';
- layerCue(Math.abs(dy)>=72?'放手切換頁面':page==='home'?'下拉開啟觀測數據':'繼續滑動返回行星',dy);
+ layerCue(Math.abs(dy)>=72?'放手切換頁面':page==='home'?'下拉開啟觀測數據':dy>0?'下拉返回行星頁':'繼續上滑返回行星頁',dy);
 }
 function resetLayerPull(){
  const el=$(route.page),from=layerPull;layerPull=0;fadeLayerCue(0);
@@ -1217,7 +1218,7 @@ function cancelLayerTransition(){
 async function switchObservationLayer(page){
  if(layerTransition)return;
  if(motion.matches){resetLayerPull();change({page},page==='observations');return}
- const token=++layerToken,origin=route.page,out=$(origin),direction=page==='observations'?1:-1;
+ const token=++layerToken,origin=route.page,out=$(origin),direction=layerPull?Math.sign(layerPull):page==='observations'?1:-1;
  layerTransition=true;document.body.classList.add('layer-switching');
  layerCue(page==='observations'?'地球觀測數據':'返回行星頁',72);
  try{
@@ -1251,17 +1252,17 @@ function installObservationGestures(){
  const blocked=target=>target.closest(route.page==='observations'?'input,select,textarea,dialog':'#lens,.ribbon,button:not(#globeHit),a,input,select,textarea,dialog');
  document.addEventListener('touchstart',e=>{
   if(layerTransition||!mobileObservations.matches||route.viewer||route.sheets.length||e.touches.length!==1||blocked(e.target)){start=null;return}
-  const t=e.touches[0];start={x:t.clientX,y:t.clientY,top:window.scrollY<=1,bottom:atBottom()&&Date.now()-lastScrollAt>180,page:route.page,dy:0};
+  const t=e.touches[0];start={x:t.clientX,y:t.clientY,top:window.scrollY<=1&&Date.now()-lastScrollAt>180,bottom:atBottom()&&Date.now()-lastScrollAt>180,page:route.page,dy:0};
  },{passive:true});
  document.addEventListener('touchmove',e=>{
   if(!start||e.touches.length!==1){start=null;resetLayerPull();return}
   const t=e.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,axis=observationGesture(dx,dy);start.dy=dy;start.axis=axis;
   if(start.page==='home'&&start.top&&axis===1){if(e.cancelable)e.preventDefault();swipe=null;travel=0;paintLayerPull('home',dy)}
-  if(start.page==='observations'&&start.bottom&&axis===-1){if(e.cancelable)e.preventDefault();paintLayerPull('observations',dy)}
+  if(start.page==='observations'&&((start.top&&axis===1)||(start.bottom&&axis===-1))){if(e.cancelable)e.preventDefault();paintLayerPull('observations',dy)}
  },{passive:false});
  document.addEventListener('touchend',()=>{
   if(start?.page==='home'&&start.top&&start.axis===1&&start.dy>72)openObservations();
-  else if(start?.page==='observations'&&start.bottom&&start.axis===-1&&start.dy<-72)closeObservations();
+  else if(start?.page==='observations'&&((start.top&&start.axis===1&&start.dy>72)||(start.bottom&&start.axis===-1&&start.dy<-72)))closeObservations();
   else resetLayerPull();
   start=null;
  },{passive:true});
