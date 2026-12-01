@@ -1228,7 +1228,7 @@ async function switchObservationLayer(page){
   layerAnimation.cancel();out.style.removeProperty('transform');out.style.removeProperty('will-change');layerPull=0;
   change({page},page==='observations');
   const distance=Math.min(300,window.innerHeight*.38),incoming=$(page);
-  layerAnimation=incoming.animate([{transform:'translateY('+(-direction*distance)+'px)',opacity:.15},{transform:'translateY('+(direction*5)+'px)',opacity:1,offset:.8},{transform:'translateY(0)',opacity:1}],{duration:560,easing:'cubic-bezier(.16,1,.3,1)'});
+  layerAnimation=incoming.animate([{transform:'translateY('+(-direction*distance)+'px)'},{transform:'translateY('+(direction*5)+'px)',offset:.8},{transform:'translateY(0)'}],{duration:560,easing:'cubic-bezier(.16,1,.3,1)'});
   await layerAnimation.finished;
  }catch{/* A back navigation or resize can cancel the active animation. */}
  finally{if(token===layerToken){layerAnimation=null;layerTransition=false;document.body.classList.remove('layer-switching');fadeLayerCue()}}
