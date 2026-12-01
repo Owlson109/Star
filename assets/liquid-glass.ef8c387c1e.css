@@ -141,22 +141,21 @@ body.viewing .cosmos-backdrop{visibility:hidden}
     backdrop-filter:none;
   }
   #sheet[data-weather=true][open] {animation:none}
-  #sheet[data-weather=true].weather-sheet-reveal {
-    --weather-sheet-corners:22px;
-    clip-path:inset(0 round var(--weather-sheet-corners));
-  }
   #sheet[data-weather=true].weather-sheet-reveal[open] {
-    animation:weather-sheet-uncover .32s cubic-bezier(.22,.72,.25,1);
+    animation:none;
+    transform:translate3d(0,0,0);
+    transition:transform .32s cubic-bezier(.22,.72,.25,1);
   }
-  #sheet[data-weather=true]::backdrop,
+  #sheet[data-weather=true].weather-sheet-reveal.sheet-before-open[open] {
+    transform:translate3d(0,100vh,0);
+    transition:none;
+  }
+  #sheet[data-weather=true]::backdrop {animation:weather-backdrop .24s ease both}
   #sheet[data-weather=true].weather-closing::backdrop {animation:none}
+  #home,#observations {position:relative;top:0;overflow-anchor:none}
 }
-@media (max-width:600px) {
-  #sheet[data-weather=true].weather-sheet-reveal {--weather-sheet-corners:26px 26px 0 0}
-}
-@keyframes weather-sheet-uncover {
-  from {clip-path:inset(100% 0 0 round var(--weather-sheet-corners))}
-  to {clip-path:inset(0 round var(--weather-sheet-corners))}
+@media(prefers-reduced-motion:reduce){
+  #sheet[data-weather=true].weather-sheet-reveal[open]{transition:none}
 }
 @media(prefers-reduced-transparency:reduce){#mast:before,.card,.card.hk,.moon-shell,#sheet,#sheet[data-weather=true]{-webkit-backdrop-filter:none;backdrop-filter:none;background:#122337}.cosmos-backdrop{opacity:.45}}
 @media(forced-colors:active){.cosmos-backdrop,#mast:before{display:none}.card:before,.moon-shell:before,#stage:not(.viewing):after{display:none}.card,.card.hk,.moon-shell,#mast,#sheet,#sheet[data-weather=true]{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}}
@@ -198,7 +197,7 @@ body.viewing .cosmos-backdrop{visibility:hidden}
 .layer-cue:after{content:'';position:absolute;bottom:0;left:0;width:100%;height:3px;transform:scaleX(var(--progress,0));transform-origin:left;background:linear-gradient(90deg,#8fe3ce,#dbfff3)}
 @media(prefers-reduced-motion:reduce){.layer-cue{display:none}}
 
-.layer-switching main>footer{visibility:hidden}
+
 
 .layer-cue{opacity:1;transition:opacity .42s ease,translate .42s ease}
 .layer-cue.is-fading{opacity:0;translate:0 8px}

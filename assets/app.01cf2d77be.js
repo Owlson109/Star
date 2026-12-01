@@ -1025,7 +1025,7 @@ function feedFileBody(keys){
  return '<p class="lede">如果瀏覽器無法直接更新，可開啟官方資料，儲存 CSV 或 JSON 後載入。畫面會保留檔案內的觀測時間。</p>'+keys.filter(k=>FEEDS[k]).map(k=>'<div class="import-row">'+external(names[k],FEEDS[k][0])+'<label class="smallbtn">選取檔案<input type="file" data-feedfile="'+safe(k)+'" aria-label="載入'+safe(names[k])+'" accept=".csv,.json,.txt,text/csv,application/json,text/plain"></label></div>').join('')+'<p id="importStatus" role="status" class="fine"></p>';
 }
 let sheetFocus=null,sheetFocusSelector=null,sheetExitAnimation=null,forecastDayAnimation=null;
-let sheetRefreshTimer=0, sheetContentSettlesAt=0;
+let sheetEntryFrame=0,sheetRefreshTimer=0, sheetContentSettlesAt=0;
 const savedSheetScroll=new Map();
 function animateForecastDay(body,previousDate,date){
  if(motion.matches)return;
@@ -1046,6 +1046,7 @@ function renderSheet(prev=[]){
  forecastDayAnimation=null;
  if(prev.length)savedSheetScroll.set(prev.join('|'),sheetBody.scrollTop);
  if(!top){
+  cancelAnimationFrame(sheetEntryFrame);
   const finish=()=>{if(route.sheets.length)return;dialog.close();dialog.classList.remove('weather-closing');document.body.classList.remove('has-sheet');const target=sheetFocus?.isConnected?sheetFocus:sheetFocusSelector?document.querySelector(sheetFocusSelector):null;if(target)target.focus({preventScroll:true});else $('sheetClose').blur();sheetFocus=null;sheetFocusSelector=null;observeWeatherMotion()};
   if(dialog.open){
    if(dialog.dataset.weather==='true'&&!mobileObservations.matches&&!motion.matches&&dialog.animate){
@@ -1084,7 +1085,15 @@ function renderSheet(prev=[]){
  if(!wasOpen){
   closeButton.toggleAttribute('autofocus',dialog.dataset.weather==='true');
   document.body.classList.add('has-sheet');
+  const slide=revealWeather&&mobileObservations.matches&&!motion.matches;
+  dialog.classList.toggle('sheet-before-open',slide);
   dialog.showModal();
+  if(slide){
+   // Establish the off-screen position in the native top layer before starting the transition.
+   sheetEntryFrame=requestAnimationFrame(()=>{
+    sheetEntryFrame=requestAnimationFrame(()=>dialog.classList.remove('sheet-before-open'));
+   });
+  }
  }
  if(kind==='photo')initPhoto();else currentPhoto=null;
  sheetBody.scrollTop=stack.length<prev.length?savedSheetScroll.get(stack.join('|'))||0:0;
@@ -1232,6 +1241,7 @@ function setPlanet(i){
 }
 function applyRoute(next,initial=false){
  if(next.page==='observations'&&!mobileObservations.matches)next={...next,page:'home',body:3};
+ if(rebound&&route.page!==next.page){rebound.cancel();rebound=null;pullOrigin=0}
  const prev=route,pageChanged=initial||prev.page!==next.page,planetChanged=initial||prev.body!==next.body;
  if(!initial&&pageChanged)pageScroll.set(prev.page,window.scrollY);
  route=next;
@@ -1250,9 +1260,8 @@ function applyRoute(next,initial=false){
  if(initial||JSON.stringify(prev.sheets)!==JSON.stringify(next.sheets))renderSheet(prev.sheets);
  if(!next.sheets.length&&next.page==='orbit')wakeOrbit();
  if(!next.viewer&&prev.viewer)updateFeedCards();
- if(pageChanged&&!initial){window.scrollTo(0,pageScroll.get(next.page)||0);$('content').focus({preventScroll:true})}
+ if(pageChanged&&!initial){window.scrollTo(0,next.page==='observations'||prev.page==='observations'?0:pageScroll.get(next.page)||0);$('content').focus({preventScroll:true})}
  if(next.page==='home')requestAnimationFrame(()=>{sizeScene();invalidateScene()});
- if(pageChanged&&(next.page==='observations'||prev.page==='observations'))window.scrollTo(0,0);
  observeWeatherMotion();
  updateCompact();
 }
@@ -1325,32 +1334,36 @@ function layerCue(text,progress){
  fadeLayerCue(1600);
  cue.style.setProperty('--progress',String(Math.min(1,Math.abs(progress)/72)));
 }
+let rebound=null,pullOrigin=0;
 function paintLayerPull(page,dy){
  if(layerTransition||motion.matches)return;
- layerPull=Math.sign(dy)*Math.min(110,Math.abs(dy)*.52);
- // Keep weather cards in place until the gesture actually commits to a page switch.
- if(page==='home'){
-  const el=$(page);
-  el.style.transform='translate3d(0,'+layerPull+'px,0)';
-  el.style.willChange='transform';
+ const el=$(page);
+ if(rebound){
+  pullOrigin=parseFloat(getComputedStyle(el).top)||0;
+  rebound.cancel();rebound=null;
  }
+ layerPull=pullOrigin+Math.sign(dy)*Math.min(110,Math.abs(dy)*.52);
+ el.style.top=layerPull+'px';
  layerCue(Math.abs(dy)>=72?'放手切換頁面':page==='home'?'下拉開啟觀測數據':dy>0?'下拉返回行星頁':'繼續上滑返回行星頁',dy);
 }
 function resetLayerPull(){
  const from=layerPull;
- if(!from)return;
- layerPull=0;
+ if(!from||layerTransition)return;
+ layerPull=0;pullOrigin=0;
  fadeLayerCue(0);
- if(route.page!=='home')return;
- const el=$('home');
- el.style.removeProperty('transform');
- el.style.removeProperty('will-change');
- if(!motion.matches)el.animate?.([{transform:'translateY('+from+'px)'},{transform:'translateY(0)'}],{duration:340,easing:'cubic-bezier(.16,1,.3,1)'});
+ const el=$(route.page);
+ el.style.removeProperty('top');
+ if(!motion.matches){
+  const animation=el.animate([{top:from+'px'},{top:'0px'}],{duration:340,easing:'cubic-bezier(.16,1,.3,1)'});
+  rebound=animation;
+  animation.finished.then(()=>{if(rebound===animation)rebound=null},()=>{});
+ }
 }
 function cancelLayerTransition(){
  layerToken++;layerAnimation?.cancel();layerAnimation=null;layerTransition=false;
  document.body.classList.remove('layer-switching');
- for(const id of ['home','observations']){$(id).style.removeProperty('transform');$(id).style.removeProperty('will-change')}
+ rebound?.cancel();rebound=null;pullOrigin=0;
+ for(const id of ['home','observations'])$(id).style.removeProperty('top');
  layerPull=0;clearTimeout(layerCueTimer);$('layerCue').hidden=true;
 }
 async function switchObservationLayer(page){
@@ -1360,14 +1373,15 @@ async function switchObservationLayer(page){
  layerTransition=true;document.body.classList.add('layer-switching');
  layerCue(page==='observations'?'地球觀測數據':'返回行星頁',72);
  try{
-  const startOffset=origin==='home'?layerPull:0;
-  layerAnimation=out.animate([{transform:'translateY('+startOffset+'px)',opacity:1},{transform:'translateY('+(direction*100)+'px)',opacity:0}],{duration:220,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});
+  const startOffset=rebound?parseFloat(getComputedStyle(out).top)||0:layerPull;
+  rebound?.cancel();rebound=null;pullOrigin=0;
+  layerAnimation=out.animate([{top:startOffset+'px'},{top:(direction*Math.max(110,Math.abs(startOffset)))+'px'}],{duration:220,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});
   await layerAnimation.finished;
   if(token!==layerToken)return;
-  layerAnimation.cancel();out.style.removeProperty('transform');out.style.removeProperty('will-change');layerPull=0;
+  layerAnimation.cancel();out.style.removeProperty('top');layerPull=0;
   change({page},page==='observations');
   const distance=Math.min(300,window.innerHeight*.38),incoming=$(page);
-  layerAnimation=incoming.animate([{transform:'translateY('+(-direction*distance)+'px)'},{transform:'translateY('+(direction*5)+'px)',offset:.8},{transform:'translateY(0)'}],{duration:560,easing:'cubic-bezier(.16,1,.3,1)'});
+  layerAnimation=incoming.animate([{top:(-direction*distance)+'px'},{top:(direction*5)+'px',offset:.8},{top:'0px'}],{duration:560,easing:'cubic-bezier(.16,1,.3,1)'});
   await layerAnimation.finished;
  }catch{/* A back navigation or resize can cancel the active animation. */}
  finally{if(token===layerToken){layerAnimation=null;layerTransition=false;document.body.classList.remove('layer-switching');fadeLayerCue()}}
