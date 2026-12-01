@@ -71,22 +71,22 @@ console.log('PASS: mobile weather-only page, Earth facts restored, desktop retai
   layerCue:(text,progress)=>cueProgress.push(progress),fadeLayerCue(){},
   $:()=>page
  });
- vm.runInContext(code.slice(code.indexOf('function paintLayerPull('),code.indexOf('function cancelLayerTransition(')),pullContext);
+ vm.runInContext(code.slice(code.indexOf('const layerShift='),code.indexOf('function cancelLayerTransition(')),pullContext);
  vm.runInContext("paintLayerPull('observations',42)",pullContext);
- assert.equal(style.top,'21.84px');
- pullContext.resetLayerPull();assert.equal(frames[0][0].top,'21.84px');assert.equal(frames[0][1].top,'0px');assert.equal(style.top,undefined);
+ assert.equal(style.transform,'translate3d(0,21.84px,0)');
+ pullContext.resetLayerPull();assert.equal(frames[0][0].transform,'translate3d(0,21.84px,0)');assert.equal(frames[0][1].transform,'translate3d(0,0px,0)');assert.equal(style.transform,undefined);
  assert.deepEqual(cueProgress,[42]);
  assert.equal(pullContext.layerPull,0);
 }
 (async()=>{
  let changes=0,animations=[];
  const el={style:{removeProperty(){}},animate(frames,options){animations.push({frames,options});return{finished:Promise.resolve(),cancel(){}}}};
- Object.assign(ctx,{layerTransition:false,layerToken:0,rebound:null,pullOrigin:0,layerPull:30,layerAnimation:null,motion:{matches:false},$:()=>el,layerCue:()=>{},document:{body:{classList:{add(){},remove(){}}}},change:({page})=>{changes++;ctx.route.page=page}});
+ Object.assign(ctx,{layerTransition:false,invalidateScene(){},layerShift:y=>'translate3d(0,'+y+'px,0)',layerToken:0,rebound:null,pullOrigin:0,layerPull:30,layerAnimation:null,motion:{matches:false},$:()=>el,layerCue:()=>{},document:{body:{classList:{add(){},remove(){}}}},change:({page})=>{changes++;ctx.route.page=page}});
  vm.runInContext(code.match(/async function switchObservationLayer\(page\)\{[\s\S]*?\n\}/)[0],ctx);
  ctx.route.page='home';const first=ctx.switchObservationLayer('observations');await ctx.switchObservationLayer('observations');await first;
- assert.equal(changes,1);assert.equal(animations.length,2);assert.equal(ctx.layerTransition,false);assert.equal(animations[0].frames[0].top,'30px');
+ assert.equal(changes,1);assert.equal(animations.length,2);assert.equal(ctx.layerTransition,false);assert.equal(animations[0].frames[0].transform,'translate3d(0,30px,0)');
  ctx.motion.matches=true;await ctx.switchObservationLayer('home');assert.equal(changes,2);assert.equal(animations.length,2);
- ctx.motion.matches=false;ctx.route.page='observations';ctx.layerPull=40;await ctx.switchObservationLayer('home');assert.equal(animations[2].frames[0].top,'40px');assert.equal(animations[2].frames[1].top,'110px');
+ ctx.motion.matches=false;ctx.route.page='observations';ctx.layerPull=40;await ctx.switchObservationLayer('home');assert.equal(animations[2].frames[0].transform,'translate3d(0,40px,0)');assert.equal(animations[2].frames[1].transform,'translate3d(0,110px,0)');
  console.log('PASS: outgoing/incoming sequence, drag continuity and direction, duplicate transition guard, reduced motion');
 })().catch(e=>{console.error(e);process.exitCode=1});
 {

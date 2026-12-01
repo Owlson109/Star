@@ -611,7 +611,7 @@ function positionLabels(poses){
 }
 function renderScene(now){
  scene.frame=0;if(!scene.active||!scene.visible||document.hidden||!scene.w||!scene.h){scene.last=0;return}
- const animated=scene.viewer?scene.playing:!motion.matches;
+ const animated=scene.viewer?scene.playing:!motion.matches&&!layerTransition&&!layerPull&&!rebound;
  const spring=Math.abs(glass.shear)+Math.abs(glass.velocity)>.002;
  const cap=gpu?(scene.viewer?60:30):(scene.viewer?17:13),dt=scene.last?Math.min(.09,(now-scene.last)/1000):0;
  if(!scene.dirty&&!spring&&!scene.blend&&(!animated||now-scene.last<1000/cap-1)){
@@ -1047,11 +1047,15 @@ function renderSheet(prev=[]){
  if(prev.length)savedSheetScroll.set(prev.join('|'),sheetBody.scrollTop);
  if(!top){
   cancelAnimationFrame(sheetEntryFrame);
-  const finish=()=>{if(route.sheets.length)return;dialog.close();dialog.classList.remove('weather-closing');document.body.classList.remove('has-sheet');const target=sheetFocus?.isConnected?sheetFocus:sheetFocusSelector?document.querySelector(sheetFocusSelector):null;if(target)target.focus({preventScroll:true});else $('sheetClose').blur();sheetFocus=null;sheetFocusSelector=null;observeWeatherMotion()};
+  const finish=()=>{if(route.sheets.length)return;dialog.close();sheetExitAnimation?.cancel();sheetExitAnimation=null;dialog.classList.remove('weather-closing');document.body.classList.remove('has-sheet');const target=sheetFocus?.isConnected?sheetFocus:sheetFocusSelector?document.querySelector(sheetFocusSelector):null;if(target)target.focus({preventScroll:true});else $('sheetClose').blur();sheetFocus=null;sheetFocusSelector=null;observeWeatherMotion()};
   if(dialog.open){
-   if(dialog.dataset.weather==='true'&&!mobileObservations.matches&&!motion.matches&&dialog.animate){
+   if((mobileObservations.matches||dialog.dataset.weather==='true')&&!motion.matches&&dialog.animate){
+    const mobile=mobileObservations.matches;
+    const start=getComputedStyle(dialog).transform;
+    const distance=mobile?Math.max(0,innerHeight-dialog.getBoundingClientRect().top):24;
     dialog.classList.add('weather-closing');
     sheetExitAnimation=dialog.animate(
+     mobile?[{transform:start},{transform:'translateY('+distance+'px) '+(start==='none'?'':start)}]:
      [{opacity:1,transform:'translateY(0) scale(1)'},{opacity:0,transform:'translateY(24px) scale(.96)'}],
      {duration:220,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'}
     );
@@ -1217,6 +1221,7 @@ function change(patch,push=true){
  applyRoute(next);
 }
 function stepBack(all=false){
+ if(sheetExitAnimation||($('sheet').open&&!route.sheets.length))return;
  const n=all?route.sheets.length:1;
  if(!noHistory){history.go(-n);return}
  if(route.sheets.length)change({sheets:route.sheets.slice(0,-n)},false);else if(route.viewer)change({viewer:false},false);else change({page:'home'},false);
@@ -1329,21 +1334,26 @@ function fadeLayerCue(delay=180){
  layerCueTimer=setTimeout(()=>{const cue=$('layerCue');cue.classList.add('is-fading');layerCueTimer=setTimeout(()=>{cue.hidden=true},420)},delay);
 }
 function layerCue(text,progress){
- clearTimeout(layerCueTimer);const cue=$('layerCue'),entering=cue.hidden;cue.classList.remove('is-fading');cue.textContent=text;cue.hidden=false;
+ clearTimeout(layerCueTimer);const cue=$('layerCue'),entering=cue.hidden;cue.classList.remove('is-fading');if(cue.textContent!==text)cue.textContent=text;cue.hidden=false;
  if(entering&&!motion.matches)cue.animate?.([{opacity:0,translate:'0 8px'},{opacity:1,translate:'0 0'}],{duration:200,easing:'ease-out'});
  fadeLayerCue(1600);
  cue.style.setProperty('--progress',String(Math.min(1,Math.abs(progress)/72)));
 }
 let rebound=null,pullOrigin=0;
+const layerShift=y=>'translate3d(0,'+y+'px,0)';
+function layerOffset(el){
+ const transform=getComputedStyle(el).transform;
+ return transform==='none'?0:new DOMMatrixReadOnly(transform).m42;
+}
 function paintLayerPull(page,dy){
  if(layerTransition||motion.matches)return;
  const el=$(page);
  if(rebound){
-  pullOrigin=parseFloat(getComputedStyle(el).top)||0;
+  pullOrigin=layerOffset(el);
   rebound.cancel();rebound=null;
  }
  layerPull=pullOrigin+Math.sign(dy)*Math.min(110,Math.abs(dy)*.52);
- el.style.top=layerPull+'px';
+ el.style.transform=layerShift(layerPull);
  layerCue(Math.abs(dy)>=72?'放手切換頁面':page==='home'?'下拉開啟觀測數據':dy>0?'下拉返回行星頁':'繼續上滑返回行星頁',dy);
 }
 function resetLayerPull(){
@@ -1352,18 +1362,18 @@ function resetLayerPull(){
  layerPull=0;pullOrigin=0;
  fadeLayerCue(0);
  const el=$(route.page);
- el.style.removeProperty('top');
+ el.style.removeProperty('transform');
  if(!motion.matches){
-  const animation=el.animate([{top:from+'px'},{top:'0px'}],{duration:340,easing:'cubic-bezier(.16,1,.3,1)'});
+  const animation=el.animate([{transform:layerShift(from)},{transform:layerShift(0)}],{duration:340,easing:'cubic-bezier(.16,1,.3,1)'});
   rebound=animation;
-  animation.finished.then(()=>{if(rebound===animation)rebound=null},()=>{});
+  animation.finished.then(()=>{if(rebound===animation){rebound=null;if(route.page==='home')invalidateScene()}},()=>{});
  }
 }
 function cancelLayerTransition(){
  layerToken++;layerAnimation?.cancel();layerAnimation=null;layerTransition=false;
  document.body.classList.remove('layer-switching');
  rebound?.cancel();rebound=null;pullOrigin=0;
- for(const id of ['home','observations'])$(id).style.removeProperty('top');
+ for(const id of ['home','observations'])$(id).style.removeProperty('transform');
  layerPull=0;clearTimeout(layerCueTimer);$('layerCue').hidden=true;
 }
 async function switchObservationLayer(page){
@@ -1373,18 +1383,18 @@ async function switchObservationLayer(page){
  layerTransition=true;document.body.classList.add('layer-switching');
  layerCue(page==='observations'?'地球觀測數據':'返回行星頁',72);
  try{
-  const startOffset=rebound?parseFloat(getComputedStyle(out).top)||0:layerPull;
+  const startOffset=rebound?layerOffset(out):layerPull;
   rebound?.cancel();rebound=null;pullOrigin=0;
-  layerAnimation=out.animate([{top:startOffset+'px'},{top:(direction*Math.max(110,Math.abs(startOffset)))+'px'}],{duration:220,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});
+  layerAnimation=out.animate([{transform:layerShift(startOffset)},{transform:layerShift(direction*Math.max(110,Math.abs(startOffset)))}],{duration:220,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});
   await layerAnimation.finished;
   if(token!==layerToken)return;
-  layerAnimation.cancel();out.style.removeProperty('top');layerPull=0;
+  layerAnimation.cancel();out.style.removeProperty('transform');layerPull=0;
   change({page},page==='observations');
   const distance=Math.min(300,window.innerHeight*.38),incoming=$(page);
-  layerAnimation=incoming.animate([{top:(-direction*distance)+'px'},{top:(direction*5)+'px',offset:.8},{top:'0px'}],{duration:560,easing:'cubic-bezier(.16,1,.3,1)'});
+  layerAnimation=incoming.animate([{transform:layerShift(-direction*distance)},{transform:layerShift(direction*5),offset:.8},{transform:layerShift(0)}],{duration:560,easing:'cubic-bezier(.16,1,.3,1)'});
   await layerAnimation.finished;
  }catch{/* A back navigation or resize can cancel the active animation. */}
- finally{if(token===layerToken){layerAnimation=null;layerTransition=false;document.body.classList.remove('layer-switching');fadeLayerCue()}}
+ finally{if(token===layerToken){layerAnimation=null;layerTransition=false;document.body.classList.remove('layer-switching');fadeLayerCue();if(route.page==='home')invalidateScene()}}
 }
 function openObservations(){
  if(!mobileObservations.matches||route.viewer||route.sheets.length||route.page!=='home'||layerTransition)return;

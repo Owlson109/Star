@@ -151,8 +151,9 @@ body.viewing .cosmos-backdrop{visibility:hidden}
     transition:none;
   }
   #sheet[data-weather=true]::backdrop {animation:weather-backdrop .24s ease both}
-  #sheet[data-weather=true].weather-closing::backdrop {animation:none}
-  #home,#observations {position:relative;top:0;overflow-anchor:none}
+  #sheet.weather-closing::backdrop,#sheet[data-weather=true].weather-closing::backdrop {animation:weather-backdrop-out .22s ease both}
+  #home,#observations {overflow-anchor:none}
+  body:not(.viewing) #home,#observations {transform:translate3d(0,0,0)}
 }
 @media(prefers-reduced-motion:reduce){
   #sheet[data-weather=true].weather-sheet-reveal[open]{transition:none}
