@@ -763,7 +763,7 @@ function forecastStrip(){
 function forecastDayBody(date){
  const r=forecastDays().find(r=>r.date===date);if(!r)return '<p class="weather-unavailable">這一天的預報已不在有效日期內。請返回列表查看最新預報。</p>';
  const m=weatherFor(r),humidity=r.rhLow!=null&&r.rhHigh!=null?fmt(r.rhLow)+'–'+fmt(r.rhHigh)+'%':'待報';
- return '<div class="weather-detail" data-weather-panel="'+safe(date)+'"><div class="day-selector" aria-label="選擇預報日期">'+forecastDays().map(d=>'<button data-day="'+d.date+'"'+(d.date===date?' aria-current="date"':'')+' aria-label="'+weekday(d.date)+' '+d.date+'">'+weekday(d.date).replace('星期','週')+'<span>'+d.date.slice(8)+'</span></button>').join('')+'</div><div class="weather-detail-hero"><span class="detail-weather-art">'+WX.symbol(m.kind)+'</span><div><span class="eyebrow">'+safe(weekday(date))+' · '+date.slice(5).replace('-',' / ')+'</span><h3>'+safe(m.label)+'</h3><p class="detail-temps"><strong>'+tempText(r.high)+'</strong><span>'+tempText(r.low)+'</span><small>°C</small></p><span class="detail-caption">最高 / 最低</span></div></div><p class="detail-description">'+safe(r.weather)+'</p><dl class="weather-metrics"><div class="metric-wind"><dt>'+icon('wind')+'風向及風力</dt><dd>'+safe(r.wind||'待報')+'</dd></div><div><dt>'+icon('drop')+'相對濕度</dt><dd>'+humidity+'</dd></div><div><dt>'+icon('weather')+'顯著降雨概率</dt><dd>'+safe(r.psr||'待報')+'</dd></div></dl><p class="detail-source">香港天文台 · 全港預報<br>發出 '+hkDate(observations.forecast.value.at)+' HKT</p></div>';
+ return '<div class="weather-detail" data-weather-panel="'+safe(date)+'"><div class="day-selector" aria-label="選擇預報日期">'+forecastDays().map(d=>'<button data-day="'+d.date+'"'+(d.date===date?' aria-current="date"':'')+' aria-label="'+weekday(d.date)+' '+d.date+'">'+weekday(d.date).replace('星期','週')+'<span>'+d.date.slice(8)+'</span></button>').join('')+'</div><div class="forecast-day-content"><div class="weather-detail-hero"><span class="detail-weather-art">'+WX.symbol(m.kind)+'</span><div><span class="eyebrow">'+safe(weekday(date))+' · '+date.slice(5).replace('-',' / ')+'</span><h3>'+safe(m.label)+'</h3><p class="detail-temps"><strong>'+tempText(r.high)+'</strong><span>'+tempText(r.low)+'</span><small>°C</small></p><span class="detail-caption">最高 / 最低</span></div></div><p class="detail-description">'+safe(r.weather)+'</p><dl class="weather-metrics"><div class="metric-wind"><dt>'+icon('wind')+'風向及風力</dt><dd>'+safe(r.wind||'待報')+'</dd></div><div><dt>'+icon('drop')+'相對濕度</dt><dd>'+humidity+'</dd></div><div><dt>'+icon('weather')+'顯著降雨概率</dt><dd>'+safe(r.psr||'待報')+'</dd></div></dl><p class="detail-source">香港天文台 · 全港預報<br>發出 '+hkDate(observations.forecast.value.at)+' HKT</p></div></div>';
 }
 function currentWeatherBody(){
  const r=observations.localWeather.value,c=observations.current.value;
@@ -819,6 +819,7 @@ function observeWeatherMotion(){
 function openWeatherDetail(name,element){
  if(element?.getBoundingClientRect){const r=element.getBoundingClientRect();$('sheet').style.setProperty('--weather-origin',Math.round(r.top+r.height/2<innerHeight/2?-24:24)+'px')}
  const top=route.sheets.at(-1);
+ if(top===name)return;
  if(top?.startsWith('day:')&&name.startsWith('day:')){change({sheets:[...route.sheets.slice(0,-1),name]},false);return}
  openSheet(name);
 }
@@ -1023,13 +1024,39 @@ function feedFileBody(keys){
  const names={temp:'分區氣溫 CSV',rh:'分區濕度 CSV',forecast:'全港預報 JSON',current:'現時天氣 JSON',localWeather:'本港天氣預測 JSON',warnings:'天氣警告摘要 JSON',warningDetails:'天氣警告詳情 JSON',flares:'太陽耀斑 JSON',kp:'地磁指數 JSON',rover:'好奇號 REMS JSON'};
  return '<p class="lede">如果瀏覽器無法直接更新，可開啟官方資料，儲存 CSV 或 JSON 後載入。畫面會保留檔案內的觀測時間。</p>'+keys.filter(k=>FEEDS[k]).map(k=>'<div class="import-row">'+external(names[k],FEEDS[k][0])+'<label class="smallbtn">選取檔案<input type="file" data-feedfile="'+safe(k)+'" aria-label="載入'+safe(names[k])+'" accept=".csv,.json,.txt,text/csv,application/json,text/plain"></label></div>').join('')+'<p id="importStatus" role="status" class="fine"></p>';
 }
-let sheetFocus=null,sheetFocusSelector=null,sheetExitAnimation=null,sheetPrior=[],savedSheetScroll=new Map();
+let sheetFocus=null,sheetFocusSelector=null,sheetExitAnimation=null,forecastDayAnimation=null;
+let sheetRefreshTimer=0, sheetContentSettlesAt=0;
+const savedSheetScroll=new Map();
+function animateForecastDay(body,previousDate,date){
+ if(motion.matches)return;
+ const content=body.querySelector('.forecast-day-content');
+ if(!content?.animate)return;
+ const direction=date>previousDate?1:-1;
+ forecastDayAnimation=content.animate(
+  [{opacity:.45,transform:'translateX('+(direction*10)+'px)'},{opacity:1,transform:'translateX(0)'}],
+  {duration:240,easing:'cubic-bezier(.2,.75,.25,1)'}
+ );
+}
 function renderSheet(prev=[]){
- const stack=route.sheets,top=stack.at(-1),dialog=$('sheet');
- if(prev.length)savedSheetScroll.set(prev.join('|'),$('sheetBody').scrollTop);
+ const stack=route.sheets,top=stack.at(-1),previous=prev.at(-1);
+ const dialog=$('sheet'),sheetBody=$('sheetBody'),closeButton=$('sheetClose');
+ clearTimeout(sheetRefreshTimer);
+ sheetContentSettlesAt=0;
+ forecastDayAnimation?.cancel();
+ forecastDayAnimation=null;
+ if(prev.length)savedSheetScroll.set(prev.join('|'),sheetBody.scrollTop);
  if(!top){
   const finish=()=>{if(route.sheets.length)return;dialog.close();dialog.classList.remove('weather-closing');document.body.classList.remove('has-sheet');const target=sheetFocus?.isConnected?sheetFocus:sheetFocusSelector?document.querySelector(sheetFocusSelector):null;if(target)target.focus({preventScroll:true});else $('sheetClose').blur();sheetFocus=null;sheetFocusSelector=null;observeWeatherMotion()};
-  if(dialog.open){if(dialog.dataset.weather==='true'&&!motion.matches&&dialog.animate){dialog.classList.add('weather-closing');const slide=mobileObservations.matches;sheetExitAnimation=dialog.animate(slide?[{transform:getComputedStyle(dialog).transform},{transform:'translateY(100%)'}]:[{opacity:1,transform:'translateY(0) scale(1)'},{opacity:0,transform:'translateY(24px) scale(.96)'}],{duration:220,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});sheetExitAnimation.finished.then(finish).catch(()=>{})}else finish()}
+  if(dialog.open){
+   if(dialog.dataset.weather==='true'&&!mobileObservations.matches&&!motion.matches&&dialog.animate){
+    dialog.classList.add('weather-closing');
+    sheetExitAnimation=dialog.animate(
+     [{opacity:1,transform:'translateY(0) scale(1)'},{opacity:0,transform:'translateY(24px) scale(.96)'}],
+     {duration:220,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'}
+    );
+    sheetExitAnimation.finished.then(finish).catch(()=>{});
+   }else finish();
+  }
   currentPhoto=null;return;
  }
  if(sheetExitAnimation){sheetExitAnimation.cancel();sheetExitAnimation=null}dialog.classList.remove('weather-closing');
@@ -1046,20 +1073,41 @@ function renderSheet(prev=[]){
  else if(kind==='files'){title='載入官方資料檔';kicker='OBSERVATION DATA';body=feedFileBody((id||'').split(','))}
  else if(kind==='moon'){const m=MOON_INDEX.get(id);if(!m)return;title=moonTitle(m);kicker=m.name&&m.name!==title?m.name.toUpperCase():BODIES[route.host].en.toUpperCase()+' / SATELLITE';body=moonBody(m)}
  else if(kind==='photo'){const m=MOON_INDEX.get(id);if(!m?.photo)return;title=moonTitle(m)+'影像';kicker='MISSION PHOTOGRAPH';body='<div class="photozoom" id="photoZoom"><img id="photoImage" '+moonPhotoSrc(id)+' alt="'+safe(m.photo.caption)+'"></div><div class="btnrow photo-tools">'+button('photoOut','縮小','minus','smallbtn')+'<output id="photoFactor" class="num">1×</output>'+button('photoIn','放大','plus','smallbtn')+button('photoReset','重設','reset','smallbtn')+'</div><p class="photo-info">'+safe(m.photo.caption)+'<small>'+safe(m.photo.credit)+'</small></p>'}
- $('sheetTitle').textContent=title;$('sheetKicker').textContent=kicker;$('sheetBody').innerHTML=body;$('sheetBack').hidden=stack.length<=1;
- if(!wasOpen){document.body.classList.add('has-sheet');dialog.showModal()}
- else if(dialog.dataset.weather==='true'&&!mobileObservations.matches&&!motion.matches&&prev.at(-1)!==top)$('sheetBody').animate?.([{opacity:.25,transform:'translateY(12px)'},{opacity:1,transform:'translateY(0)'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'});
+ const dateChanged=wasOpen&&kind==='day'&&previous?.startsWith('day:')&&previous!==top;
+ $('sheetTitle').textContent=title;
+ $('sheetKicker').textContent=kicker;
+ if(dateChanged)patchWeatherMarkup(sheetBody,body);
+ else sheetBody.innerHTML=body;
+ $('sheetBack').hidden=stack.length<=1;
+ if(!wasOpen){
+  closeButton.toggleAttribute('autofocus',dialog.dataset.weather==='true');
+  document.body.classList.add('has-sheet');
+  dialog.showModal();
+ }
  if(kind==='photo')initPhoto();else currentPhoto=null;
- $('sheetBody').scrollTop=stack.length<prev.length?savedSheetScroll.get(stack.join('|'))||0:0;
+ sheetBody.scrollTop=stack.length<prev.length?savedSheetScroll.get(stack.join('|'))||0:0;
  if(kind==='station'&&matchMedia('(pointer:fine)').matches)$('stationSearch').focus({preventScroll:true});
- else if(wasOpen&&kind==='day')$('sheetBody').querySelector('[data-day="'+id+'"]')?.focus({preventScroll:true});
- else $('sheetClose').focus({preventScroll:true});
+ else if(dateChanged){
+  const dayButton=sheetBody.querySelector('[data-day="'+id+'"]');
+  if(dayButton&&document.activeElement!==dayButton)dayButton.focus({preventScroll:true});
+  animateForecastDay(sheetBody,previous.slice(4),id);
+ }else if(document.activeElement!==closeButton)closeButton.focus({preventScroll:true});
+ // Let the first paint or date transition settle before late feed results change the text.
+ if(dialog.dataset.weather==='true'&&(!wasOpen||dateChanged))sheetContentSettlesAt=performance.now()+(!wasOpen&&!mobileObservations.matches?460:240);
  observeWeatherMotion();
 }
 function refreshFeedSheet(top){
  if(top==='station'&&$('stationList')){$('stationList').innerHTML=stationResults();return}
  if(top==='forecast'){const el=$('sheetBody'),t=el.scrollTop,open=el.querySelector('details')?.open,act=el.contains(document.activeElement)?document.activeElement.dataset.act:null;el.innerHTML=forecastBody();if(open&&el.querySelector('details'))el.querySelector('details').open=true;el.scrollTop=t;if(act)el.querySelector('[data-act="'+act+'"]')?.focus({preventScroll:true})}
  if(/^(day|warning|currentWeather)(:|$)/.test(top||'')){
+  clearTimeout(sheetRefreshTimer);
+  const remaining=sheetContentSettlesAt-performance.now();
+  if(remaining>0){
+   sheetRefreshTimer=setTimeout(()=>{
+    if(route.sheets.at(-1)===top)refreshFeedSheet(top);
+   },Math.ceil(remaining));
+   return;
+  }
   const [kind,id]=top.split(':');
   const body=$('sheetBody'),active=document.activeElement;
   const day=body.contains(active)?active.dataset.day:null;

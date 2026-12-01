@@ -44,6 +44,18 @@ const svg=(id,kind)=>({nodeName:'svg',nodeType:1,namespaceURI:'svg',matches:s=>s
 ctx.oldIcon=svg(1,'sun');ctx.sameIcon=svg(2,'sun');ctx.otherIcon=svg(3,'rain');
 run('patchWeatherNode(oldIcon,sameIcon)');assert.equal(svgSwaps,0);
 run('patchWeatherNode(oldIcon,otherIcon)');assert.equal(svgSwaps,1);
+// Date transitions affect the detail pane only and respect reduced motion.
+const dateFrames=[];
+const dateContext=vm.createContext({motion:{matches:false},body:{querySelector(selector){
+ assert.equal(selector,'.forecast-day-content');
+ return {animate(keyframes){dateFrames.push(keyframes)}};
+}}});
+vm.runInContext("let forecastDayAnimation;"+js.slice(js.indexOf('function animateForecastDay('),js.indexOf('function renderSheet(')),dateContext);
+vm.runInContext("animateForecastDay(body,'2026-11-30','2026-12-01');animateForecastDay(body,'2026-12-01','2026-11-30');motion.matches=true;animateForecastDay(body,'2026-11-30','2026-12-01')",dateContext);
+assert.equal(dateFrames.length,2);
+assert.equal(dateFrames[0][0].transform,'translateX(10px)');
+assert.equal(dateFrames[1][0].transform,'translateX(-10px)');
+assert.equal(dateFrames[1][1].opacity,1);
 const symbols=Object.keys(ui.conditions).map(c=>ui.symbol(ui.condition(c).kind)).join('');const ids=[...symbols.matchAll(/id="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length,'SVG gradients must be unique');
 let html=run('weatherCard()');assert.equal((html.match(/class="forecast-tile"/g)||[]).length,7);assert(html.indexOf('station-grid')<html.indexOf('forecast-inline'));assert(!run('forecastStrip()').includes('東北風'));assert(!run('forecastStrip()').includes('相對濕度'));assert(run("forecastDayBody('2026-11-30')").includes('東至東北風'));assert(run("forecastDayBody('2026-11-30')").includes('相對濕度'));
 assert(!run('warningList()').includes('目前沒有生效'));assert(run('warningList()').includes('暫未能確認'));
