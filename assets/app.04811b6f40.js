@@ -3,9 +3,9 @@
 const $ = id => document.getElementById(id);
 const DATA = window.COSMIC_CATALOG;
 const BODIES = DATA.planets;
-const SKY = {page:'home', body:3, host:3, viewer:false, sheets:[]};
-let route = {...SKY}, moonQuery='', stationQuery='', currentPhoto=null;
 const mobileObservations = matchMedia('(max-width:760px)');
+const SKY = {page:mobileObservations.matches?'observations':'home', body:3, host:3, viewer:false, sheets:[]};
+let route = {...SKY}, moonQuery='', stationQuery='', currentPhoto=null;
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const safe = str => String(str??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1084,9 +1084,11 @@ function stepBack(all=false){
  if(!noHistory){history.go(-n);return}
  if(route.sheets.length)change({sheets:route.sheets.slice(0,-n)},false);else if(route.viewer)change({viewer:false},false);else change({page:'home'},false);
 }
-window.addEventListener('popstate',e=>{if(e.state?.cw===docId)applyRoute(e.state.r)});
+window.addEventListener('popstate',e=>{if(e.state?.cw===docId){cancelLayerTransition();applyRoute(e.state.r)}});
 function openSheet(name){if(route.sheets.at(-1)===name)return;if(name==='station')stationQuery='';change({sheets:[...route.sheets,name]})}
 function nav(page){
+ if(layerTransition)return;
+ if(page==='home'&&route.page==='observations'){closeObservations();return}
  if(route.viewer||route.sheets.length)return;
  if(page==='moons'){const host=route.page==='observations'?3:route.body||3;if(route.page!==page){moonQuery='';moonLimit=48;change({page,host})}}
  else if(page!==route.page){if(page==='orbit')orbitState.selected=route.page==='observations'?3:route.body||3;change({page})}
@@ -1122,10 +1124,7 @@ function applyRoute(next,initial=false){
  if(!next.viewer&&prev.viewer)updateFeedCards();
  if(pageChanged&&!initial){window.scrollTo(0,pageScroll.get(next.page)||0);$('content').focus({preventScroll:true})}
  if(next.page==='home')requestAnimationFrame(()=>{sizeScene();invalidateScene()});
- if(pageChanged&&(next.page==='observations'||prev.page==='observations')){
-  window.scrollTo(0,0);
-  if(!motion.matches)$(next.page).animate?.([{opacity:.25,transform:next.page==='observations'?'translateY(-35px)':'translateY(35px)'},{opacity:1,transform:'translateY(0)'}],{duration:420,easing:'cubic-bezier(.2,.8,.2,1)'});
- }
+ if(pageChanged&&(next.page==='observations'||prev.page==='observations'))window.scrollTo(0,0);
  observeWeatherMotion();
  updateCompact();
 }
@@ -1141,6 +1140,7 @@ const actions={
  fullscreen:async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else if(document.documentElement.webkitRequestFullscreen)document.documentElement.webkitRequestFullscreen();else notice('此瀏覽器可使用 3D 演示的滿版檢視。')}catch{notice('目前瀏覽器限制系統全螢幕，可繼續使用滿版演示。')}}
 };
 document.addEventListener('click',e=>{
+ if(layerTransition){e.preventDefault();return}
  const b=e.target.closest('button');if(!b)return;
  if(performance.now()<suppressClickUntil&&b.dataset.act==='showcase'){e.preventDefault();return}
  if(b.dataset.act){actions[b.dataset.act]?.(b);return}
@@ -1167,6 +1167,7 @@ document.addEventListener('change',async e=>{
 $('sheet').addEventListener('cancel',e=>{e.preventDefault();stepBack()});
 $('sheet').addEventListener('click',e=>{if(e.target!==$('sheet'))return;const r=$('sheet').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)stepBack(true)});
 document.addEventListener('keydown',e=>{
+ if(layerTransition){e.preventDefault();return}
  if(route.sheets.length||e.target.matches('input,select,textarea')||e.target.closest('.forecast-track,.warning-track')||e.altKey||e.ctrlKey||e.metaKey)return;
  if(scene.viewer){
   if(e.key==='Tab'){const buttons=[...stage.querySelectorAll('button:not([disabled])')].filter(b=>b.offsetParent!==null&&b.tabIndex>=0);const first=buttons[0],last=buttons.at(-1);
@@ -1186,15 +1187,54 @@ function syncObservationLayout(){
  $('observationEntry').hidden=!separate;
  document.body.classList.toggle('observations-open',open);
 }
+let layerTransition=false,layerAnimation=null,layerToken=0,layerPull=0;
+function layerCue(text,progress){
+ const cue=$('layerCue');cue.textContent=text;cue.hidden=false;
+ cue.style.setProperty('--progress',String(Math.min(1,Math.abs(progress)/72)));
+}
+function paintLayerPull(page,dy){
+ if(layerTransition||motion.matches)return;
+ layerPull=Math.sign(dy)*Math.min(110,Math.abs(dy)*.52);
+ const el=$(page);el.style.transform='translate3d(0,'+layerPull+'px,0)';el.style.willChange='transform';
+ layerCue(Math.abs(dy)>=72?'放手切換頁面':page==='home'?'下拉開啟觀測數據':'繼續滑動返回行星',dy);
+}
+function resetLayerPull(){
+ const el=$(route.page),from=layerPull;layerPull=0;$('layerCue').hidden=true;
+ el.style.removeProperty('transform');el.style.removeProperty('will-change');
+ if(from&&!motion.matches)el.animate?.([{transform:'translateY('+from+'px)'},{transform:'translateY(0)'}],{duration:340,easing:'cubic-bezier(.16,1,.3,1)'});
+}
+function cancelLayerTransition(){
+ layerToken++;layerAnimation?.cancel();layerAnimation=null;layerTransition=false;
+ document.body.classList.remove('layer-switching');
+ for(const id of ['home','observations']){$(id).style.removeProperty('transform');$(id).style.removeProperty('will-change')}
+ layerPull=0;$('layerCue').hidden=true;
+}
+async function switchObservationLayer(page){
+ if(layerTransition)return;
+ if(motion.matches){resetLayerPull();change({page},page==='observations');return}
+ const token=++layerToken,origin=route.page,out=$(origin),direction=page==='observations'?1:-1;
+ layerTransition=true;document.body.classList.add('layer-switching');
+ layerCue(page==='observations'?'地球觀測數據':'返回行星頁',72);
+ try{
+  layerAnimation=out.animate([{transform:'translateY('+layerPull+'px)',opacity:1},{transform:'translateY('+(direction*100)+'px)',opacity:0}],{duration:220,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});
+  await layerAnimation.finished;
+  if(token!==layerToken)return;
+  layerAnimation.cancel();out.style.removeProperty('transform');out.style.removeProperty('will-change');layerPull=0;
+  change({page},page==='observations');
+  const distance=Math.min(300,window.innerHeight*.38),incoming=$(page);
+  layerAnimation=incoming.animate([{transform:'translateY('+(-direction*distance)+'px)',opacity:.15},{transform:'translateY('+(direction*5)+'px)',opacity:1,offset:.8},{transform:'translateY(0)',opacity:1}],{duration:560,easing:'cubic-bezier(.16,1,.3,1)'});
+  await layerAnimation.finished;
+ }catch{/* A back navigation or resize can cancel the active animation. */}
+ finally{if(token===layerToken){layerAnimation=null;layerTransition=false;document.body.classList.remove('layer-switching');$('layerCue').hidden=true}}
+}
 function openObservations(){
- if(!mobileObservations.matches||route.viewer||route.sheets.length||route.page!=='home')return;
- swipe=null;travel=0;suppressClickUntil=performance.now()+500;
- change({page:'observations'});
+ if(!mobileObservations.matches||route.viewer||route.sheets.length||route.page!=='home'||layerTransition)return;
+ swipe=null;travel=0;suppressClickUntil=performance.now()+900;
+ switchObservationLayer('observations');
 }
 function closeObservations(){
- if(route.page!=='observations'||route.sheets.length)return;
- // Replace the upper page entry so Back does not bounce between the two views.
- change({page:'home'},false);
+ if(route.page!=='observations'||route.sheets.length||layerTransition)return;
+ switchObservationLayer('home');
 }
 function observationGesture(dx,dy){
  if(Math.abs(dy)<18||Math.abs(dy)<Math.abs(dx)*1.5)return 0;
@@ -1211,24 +1251,27 @@ function installObservationGestures(){
  };
  document.addEventListener('touchstart',e=>{
   returnArmed=false;clearTimeout(bottomTimer);
-  if(!mobileObservations.matches||route.viewer||route.sheets.length||e.touches.length!==1||blocked(e.target)){start=null;return}
-  const t=e.touches[0];start={x:t.clientX,y:t.clientY,top:window.scrollY<=1,page:route.page,dy:0};
+  if(layerTransition||!mobileObservations.matches||route.viewer||route.sheets.length||e.touches.length!==1||blocked(e.target)){start=null;return}
+  const t=e.touches[0];start={x:t.clientX,y:t.clientY,top:window.scrollY<=1,bottom:window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-6,page:route.page,dy:0};
  },{passive:true});
  document.addEventListener('touchmove',e=>{
-  if(!start||e.touches.length!==1){start=null;return}
+  if(!start||e.touches.length!==1){start=null;resetLayerPull();return}
   const t=e.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,axis=observationGesture(dx,dy);start.dy=dy;start.axis=axis;
-  if(start.page==='home'&&start.top&&axis===1){if(e.cancelable)e.preventDefault();swipe=null;travel=0}
-  if(start.page==='observations')returnArmed=axis===-1;
+  if(start.page==='home'&&start.top&&axis===1){if(e.cancelable)e.preventDefault();swipe=null;travel=0;paintLayerPull('home',dy)}
+  if(start.page==='observations'){returnArmed=axis===-1;if(start.bottom&&axis===-1){if(e.cancelable)e.preventDefault();paintLayerPull('observations',dy)}}
  },{passive:false});
  document.addEventListener('touchend',()=>{
   if(start?.page==='home'&&start.top&&start.axis===1&&start.dy>72)openObservations();
+  else if(start?.page==='observations'&&start.bottom&&start.axis===-1&&start.dy<-72){returnArmed=false;closeObservations()}
+  else resetLayerPull();
   start=null;if(returnArmed)checkBottom();
  },{passive:true});
- document.addEventListener('touchcancel',()=>{start=null;returnArmed=false;clearTimeout(bottomTimer)},{passive:true});
+ document.addEventListener('touchcancel',()=>{start=null;returnArmed=false;clearTimeout(bottomTimer);resetLayerPull()},{passive:true});
  window.addEventListener('scroll',()=>{if(returnArmed)checkBottom()},{passive:true});
  // Trackpad / mouse scrolling is supported on narrow windows too.
  window.addEventListener('wheel',e=>{if(route.page==='observations'&&!route.sheets.length&&!blocked(e.target)&&e.deltaY>Math.abs(e.deltaX)){returnArmed=true;checkBottom()}},{passive:true});
  mobileObservations.addEventListener('change',()=>{
+  cancelLayerTransition();
   if(!mobileObservations.matches&&route.page==='observations')change({page:'home',body:3},false);
   else{syncObservationLayout();if(route.page==='home')renderCards();observeWeatherMotion()}
  });
@@ -1255,6 +1298,7 @@ function foreground(visible){
  if(visible)requestAnimationFrame(()=>{const ribbon=$('ribbon');if(ribbon)updateScrollEdges(ribbon);document.querySelectorAll('.forecast-track').forEach(updateScrollEdges)});
  document.documentElement.classList.toggle('weather-paused',!visible);
  if(lastForeground===visible)return;lastForeground=visible;scene.last=orbitState.last=0;
+ if(!visible)cancelLayerTransition();
  if(visible){if(!pickingFeedFile&&!route.sheets.at(-1)?.startsWith('files:')){
    if(route.page!=='observations'&&(route.page!=='home'||route.body!==3||route.viewer||route.sheets.length))change({...SKY,sheets:[]},false);
   }

@@ -16,13 +16,34 @@ ctx.route.page='home';ctx.route.body=4;ctx.syncObservationLayout();assert.equal(
 ctx.mobileObservations.matches=false;ctx.route.body=3;ctx.syncObservationLayout();assert.equal(nodes.observationData.hidden,false);assert.equal(nodes.observationEntry.hidden,true);
 console.log('PASS: vertical direction, diagonal/horizontal rejection, movement threshold, single data DOM, Earth extraction, other planets and desktop restoration');
 const events={},timers=[];let opened=0,closed=0,prevented=0;
-Object.assign(ctx,{swipe:null,travel:0,route:{page:'home',viewer:false,sheets:[]},window:{scrollY:0,innerHeight:800,addEventListener:(n,f)=>events[n]=f},document:{documentElement:{scrollHeight:3000},addEventListener:(n,f)=>events[n]=f},setTimeout:f=>{timers.push(f);return timers.length},clearTimeout:()=>{},openObservations:()=>opened++,closeObservations:()=>closed++,mobileObservations:{matches:true,addEventListener:()=>{}}});
+Object.assign(ctx,{layerTransition:false,paintLayerPull:()=>{},resetLayerPull:()=>{},cancelLayerTransition:()=>{},swipe:null,travel:0,route:{page:'home',viewer:false,sheets:[]},window:{scrollY:0,innerHeight:800,addEventListener:(n,f)=>events[n]=f},document:{documentElement:{scrollHeight:3000},addEventListener:(n,f)=>events[n]=f},setTimeout:f=>{timers.push(f);return timers.length},clearTimeout:()=>{},openObservations:()=>opened++,closeObservations:()=>closed++,mobileObservations:{matches:true,addEventListener:()=>{}}});
 vm.runInContext(code.match(/function installObservationGestures\(\)\{[\s\S]*?\n\}/)[0],ctx);ctx.installObservationGestures();
 const target={closest:()=>null};const touch=(x,y)=>({target,touches:[{clientX:x,clientY:y}],cancelable:true,preventDefault:()=>prevented++});
 events.touchstart(touch(0,0));events.touchmove(touch(5,90));events.touchend();assert.equal(opened,1);assert.equal(prevented,1);
 events.touchstart(touch(0,0));events.touchmove(touch(160,90));events.touchend();assert.equal(opened,1);
 ctx.window.scrollY=20;events.touchstart(touch(0,0));events.touchmove(touch(0,90));events.touchend();assert.equal(opened,1);
-ctx.route.page='observations';ctx.window.scrollY=2200;events.touchstart(touch(0,100));events.touchmove(touch(0,0));events.touchend();timers.pop()();assert.equal(closed,1);
+ctx.route.page='observations';ctx.window.scrollY=2200;events.touchstart(touch(0,100));events.touchmove(touch(0,0));events.touchend();assert.equal(closed,1);
 events.touchstart(touch(0,0));events.touchmove(touch(150,-30));events.touchend();assert.equal(closed,1);
 ctx.route.sheets=['day:20261202'];events.touchstart(touch(0,100));events.touchmove(touch(0,0));events.touchend();assert.equal(closed,1);
 console.log('PASS: pull-down opens only at top, horizontal motion ignored, bottom vertical scroll returns, detail dialogs protected');
+
+for(const mobile of [true,false]){
+ const initial={matchMedia:()=>({matches:mobile})};vm.createContext(initial);
+ vm.runInContext(code.match(/const mobileObservations =[^;]+;/)[0]+code.match(/const SKY =[^;]+;/)[0]+';globalThis.initialPage=SKY.page',initial);
+ assert.equal(initial.initialPage,mobile?'observations':'home');
+}
+console.log('PASS: mobile opens observations; desktop opens planets');
+
+ctx.route.sheets=[];ctx.window.scrollY=2000;events.touchstart(touch(0,100));events.touchmove(touch(0,0));events.touchend();ctx.window.scrollY=2200;timers.pop()();assert.equal(closed,2);
+ctx.layerTransition=true;events.touchstart(touch(0,100));events.touchmove(touch(0,0));events.touchend();assert.equal(closed,2);
+console.log('PASS: bottom overscroll, native scroll completion, and transition input guard');
+(async()=>{
+ let changes=0,animations=[];
+ const el={style:{removeProperty(){}},animate(frames,options){animations.push({frames,options});return{finished:Promise.resolve(),cancel(){}}}};
+ Object.assign(ctx,{layerTransition:false,layerToken:0,layerPull:30,layerAnimation:null,motion:{matches:false},$:()=>el,layerCue:()=>{},document:{body:{classList:{add(){},remove(){}}}},change:({page})=>{changes++;ctx.route.page=page}});
+ vm.runInContext(code.match(/async function switchObservationLayer\(page\)\{[\s\S]*?\n\}/)[0],ctx);
+ ctx.route.page='home';const first=ctx.switchObservationLayer('observations');await ctx.switchObservationLayer('observations');await first;
+ assert.equal(changes,1);assert.equal(animations.length,2);assert.equal(ctx.layerTransition,false);assert.equal(animations[0].frames[0].transform,'translateY(30px)');
+ ctx.motion.matches=true;await ctx.switchObservationLayer('home');assert.equal(changes,2);assert.equal(animations.length,2);
+ console.log('PASS: outgoing/incoming sequence, drag continuity, duplicate transition guard, reduced motion');
+})().catch(e=>{console.error(e);process.exitCode=1});
